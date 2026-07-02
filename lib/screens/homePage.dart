@@ -4,6 +4,7 @@ import 'package:velocity/models/fileOperationModel.dart';
 import 'package:velocity/screens/SettingsPage.dart';
 import 'package:velocity/screens/filePickerPage.dart';
 import 'package:velocity/screens/recentFilesPage.dart';
+import 'package:velocity/widgets/banner_ad_widget.dart';
 
 class HomePage extends StatelessWidget {
   const HomePage({super.key});
@@ -19,7 +20,13 @@ class HomePage extends StatelessWidget {
         centerTitle: true,
       ),
       body: homeBody(context),
-      bottomNavigationBar: bottomNavBar(context, 0),
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Center(child: BannerAdWidget()),
+          bottomNavBar(context, 0),
+        ],
+      ),
     );
   }
 

@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:velocity/core/helper/sharedWidgets.dart';
+import 'package:velocity/widgets/format_selector.dart';
 import 'package:velocity/core/helper/util.dart';
 import 'package:velocity/data/format_registry.dart';
 import 'package:velocity/models/fileOperationModel.dart';
