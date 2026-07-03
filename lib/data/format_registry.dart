@@ -52,7 +52,6 @@ class FormatRegistry {
     'ogg': ['mp3', 'wav', 'm4a', 'flac'],
 
     // Document
-    'pdf': ['txt'],
     'docx': ['pdf'],
   };
 

@@ -2,18 +2,29 @@ import 'package:flutter/material.dart';
 import 'package:dotted_border/dotted_border.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:velocity/models/fileOperationModel.dart';
-import 'package:velocity/screens/fileDetailsPage.dart';
+import 'package:velocity/screens/conversionConfigPage.dart';
 import 'package:velocity/screens/homePage.dart';
 import 'package:velocity/data/format_registry.dart';
 
 class FilePickerPage extends StatelessWidget {
-  const FilePickerPage({super.key});
+  final String title;
+  final String subtitle;
+  final Widget Function(List<FileOperationItem> operations)? onFilesPicked;
+  final bool allowAnyFile;
+
+  const FilePickerPage({
+    super.key,
+    this.title = 'CONVERTER',
+    this.subtitle = 'Convert documents, images, and audio seamlessly.',
+    this.onFilesPicked,
+    this.allowAnyFile = false,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text("Converter".toUpperCase()),
+        title: Text(title.toUpperCase()),
         centerTitle: true,
         leading: BackButton(
           color: Colors.grey,
@@ -26,18 +37,9 @@ class FilePickerPage extends StatelessWidget {
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.only(top: 20.0),
-              child: Text(
-                "Select Files to Convert",
-
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.headlineMedium,
-              ),
-            ),
-            Padding(
               padding: const EdgeInsets.only(top: 8.0),
               child: Text(
-                "Convert documents, images, and audio seamlessly.",
+                subtitle,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodyLarge,
               ),
@@ -52,14 +54,18 @@ class FilePickerPage extends StatelessWidget {
                     );
 
                     if (result != null) {
-                      List<FileOperationItem> operations = [];
+                      final operations = <FileOperationItem>[];
                       for (final file in result.files) {
                         final extension = (file.extension ?? "").toLowerCase();
-                        final supportedTargets =
-                            FormatRegistry.getAvailableTargets(extension);
-                        if (supportedTargets.isEmpty) {
-                          continue;
+
+                        if (!allowAnyFile) {
+                          final supportedTargets =
+                              FormatRegistry.getAvailableTargets(extension);
+                          if (supportedTargets.isEmpty) {
+                            continue;
+                          }
                         }
+
                         operations.add(
                           FileOperationItem(
                             id: file.identifier ?? file.name,
@@ -68,11 +74,26 @@ class FilePickerPage extends StatelessWidget {
                           ),
                         );
                       }
+
+                      if (operations.isEmpty) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'No supported files were selected.',
+                              ),
+                            ),
+                          );
+                        }
+                        return;
+                      }
+
                       if (context.mounted) {
                         Navigator.push(
                           context,
                           MaterialPageRoute(
                             builder: (context) =>
+                                onFilesPicked?.call(operations) ??
                                 FileDetailsPage(operations: operations),
                           ),
                         );

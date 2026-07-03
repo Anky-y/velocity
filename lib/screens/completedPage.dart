@@ -13,6 +13,8 @@ class ConversionCompletedPage extends StatelessWidget {
   final List<FileOperationItem> operations;
 
   const ConversionCompletedPage({super.key, required this.operations});
+
+
   // --- MASS DOWNLOAD LOGIC ---
   Future<void> _downloadAllFiles(BuildContext context) async {
     try {
@@ -35,7 +37,6 @@ class ConversionCompletedPage extends StatelessWidget {
           filePath: filePath,
           mediaType: FormatRegistry.getMediaType(targetExt),
         );
-
 
         final savedPath = result['uri'];
         final savedName = result['name'];
@@ -93,66 +94,8 @@ class ConversionCompletedPage extends StatelessWidget {
     }
   }
 
-  // Future<void> saveConvertedFile({
-  //   required String path,
-  //   required String extension,
-  // }) async {
-  //   final category = FormatRegistry.extensionToCategory[extension];
-
-  //   switch (category) {
-  //     case "Image":
-  //       await MediaStore().saveFile(
-  //         tempFilePath: path,
-  //         dirType: DirType.photo,
-  //         dirName: DirName.pictures,
-  //         relativePath: "Velocity",
-  //       );
-  //       break;
-
-  //     case "Video":
-  //       await MediaStore().saveFile(
-  //         tempFilePath: path,
-  //         dirType: DirType.video,
-  //         dirName: DirName.movies,
-  //         relativePath: "Velocity",
-  //       );
-  //       break;
-
-  //     case "Audio":
-  //       await MediaStore().saveFile(
-  //         tempFilePath: path,
-  //         dirType: DirType.audio,
-  //         dirName: DirName.music,
-  //         relativePath: "Velocity",
-  //       );
-  //       break;
-
-  //     case "Document":
-  //       await MediaStore().saveFile(
-  //         tempFilePath: path,
-  //         dirType: DirType.download,
-  //         dirName: DirName.download,
-  //         relativePath: "Velocity",
-  //       );
-  //       break;
-
-  //     default:
-  //       await MediaStore().saveFile(
-  //         tempFilePath: path,
-  //         dirType: DirType.download,
-  //         dirName: DirName.download,
-  //         relativePath: "Velocity",
-  //       );
-  //   }
-  // }
-
   @override
   Widget build(BuildContext context) {
-    // Filter out only the successfully converted files
-    // final completedOps = operations
-    //     .where((op) => op.status == ConversionStatus.done)
-    //     .toList();
-
     return Scaffold(
       backgroundColor: const Color(0xFF121315), // Deep dark theme background
       body: SafeArea(
