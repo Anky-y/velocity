@@ -70,6 +70,7 @@ class FilePickerPage extends StatelessWidget {
                           FileOperationItem(
                             id: file.identifier ?? file.name,
                             file: file,
+                            originalSize: file.size,
                             originalExtension: extension,
                           ),
                         );
