@@ -3,7 +3,9 @@ import 'package:velocity/widgets/format_selector.dart';
 import 'package:velocity/core/helper/util.dart';
 import 'package:velocity/data/format_registry.dart';
 import 'package:velocity/models/fileOperationModel.dart';
-import 'package:velocity/screens/conversionProgressPage.dart';
+import 'package:velocity/screens/progressPage.dart';
+import 'package:velocity/services/conversion/conversion_manager.dart';
+import 'package:velocity/screens/completedPage.dart';
 
 class FileDetailsPage extends StatefulWidget {
   final List<FileOperationItem> operations;
@@ -214,6 +216,25 @@ class _FileDetailsPageState extends State<FileDetailsPage> {
                           MaterialPageRoute(
                             builder: (context) => ConversionProgressPage(
                               operations: widget.operations,
+                              title: 'Converting',
+                              cancelButtonLabel: 'Cancel Conversion',
+                              executeOperation: (operation, onProgress) {
+                                final fileType = FormatRegistry.getMediaType(
+                                  operation.originalExtension,
+                                );
+                                return ConversionManager.execute(
+                                  filePath: operation.file.path!,
+                                  fromExtension: operation.originalExtension,
+                                  targetExtension:
+                                      operation.selectedTargetExtension!,
+                                  fileType: fileType,
+                                  onProgress: onProgress,
+                                );
+                              },
+                              completedPageBuilder: (completedOps) =>
+                                  ConversionCompletedPage(
+                                    operations: completedOps,
+                                  ),
                             ),
                           ),
                         );
@@ -269,79 +290,3 @@ Widget _getFileIcon(String mediaType) {
       );
   }
 }
-
-//   // Helper widget builder for standard queue rows
-//   Widget _buildQueueItem({
-//     required IconData icon,
-//     required Color iconColor,
-//     required String title,
-//     required String subtitle,
-//     required String formatText,
-//     required Color cardColor,
-//   }) {
-//     return Container(
-//       color: cardColor,
-//       padding: const EdgeInsets.all(12.0),
-//       child: Row(
-//         children: [
-//           Container(
-//             padding: const EdgeInsets.all(8),
-//             decoration: BoxDecoration(
-//               color: const Color(0xFF161618),
-//               borderRadius: BorderRadius.circular(8),
-//             ),
-//             child: Icon(icon, color: iconColor),
-//           ),
-//           const SizedBox(width: 12),
-//           Expanded(
-//             child: Column(
-//               crossAxisAlignment: CrossAxisAlignment.start,
-//               children: [
-//                 Text(
-//                   title,
-//                   style: const TextStyle(
-//                     color: Colors.white,
-//                     fontSize: 14,
-//                     fontWeight: FontWeight.w500,
-//                   ),
-//                 ),
-//                 const SizedBox(height: 4),
-//                 Text(
-//                   subtitle,
-//                   style: const TextStyle(color: Colors.grey, fontSize: 12),
-//                 ),
-//               ],
-//             ),
-//           ),
-//           Container(
-//             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-//             decoration: BoxDecoration(
-//               color: Theme.of(
-//                 context,
-//               ).colorScheme.outline, // Subdued dotted border color
-
-//               borderRadius: BorderRadius.circular(6),
-//               border: Border.all(color: Colors.grey[800]!),
-//             ),
-//             child: Row(
-//               children: [
-//                 Text(
-//                   formatText,
-//                   style: const TextStyle(color: Colors.white, fontSize: 12),
-//                 ),
-//                 const SizedBox(width: 8),
-//                 const Icon(
-//                   Icons.keyboard_arrow_down,
-//                   color: Colors.grey,
-//                   size: 16,
-//                 ),
-//               ],
-//             ),
-//           ),
-//           const SizedBox(width: 12),
-//           const Icon(Icons.close, color: Colors.grey, size: 20),
-//         ],
-//       ),
-//     );
-//   }
-// }
