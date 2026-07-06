@@ -82,7 +82,7 @@ class PdfProcessingEngine {
     final PdfDocument tempSource = PdfDocument(inputBytes: sourceBytes);
     
     // Append the specific page into our new layout document template
-    final PdfPage importedPage = destinationDoc.pages.addPage(tempSource, sourceIndex);
+    final PdfPage importedPage = destinationDoc.pages.add(tempSource, sourceIndex);
     
     // Apply rotation modifications structurally if the user altered orientation
     if (rotation != 0) {
