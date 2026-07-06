@@ -1,104 +1,140 @@
 import 'dart:io';
+import 'package:flutter/material.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
 import 'package:velocity/models/pdfPageModel.dart';
 
 class PdfProcessingEngine {
-  
-  /// Processes the modifications and outputs up to two files:
-  /// 1. The modified main PDF file.
-  /// 2. An extracted PDF file (if any pages were flagged for extraction).
   static Future<Map<String, File>> applyChanges({
     required String originalPdfPath,
     required List<PdfPageModel> modifiedPages,
     required String outputDirectoryPath,
   }) async {
-    
-    // 1. Read the original source document bytes
     final List<int> originalBytes = await File(originalPdfPath).readAsBytes();
-    
-    // Create separate structural documents for output
+
+    final PdfDocument sourceDoc = PdfDocument(inputBytes: originalBytes);
     final PdfDocument mainOutputDoc = PdfDocument();
     final PdfDocument extractionOutputDoc = PdfDocument();
 
     bool hasExtractedPages = false;
 
-    // 2. Iterate through the pages in their NEW user-defined order
-    for (var pageModel in modifiedPages) {
-      
-      // If marked for extraction, copy it over to the extraction document
+    for (final pageModel in modifiedPages) {
+      // Identifies synthetic blank pages safely
+      final bool isBlankPage = pageModel.originalIndex >= sourceDoc.pages.count;
+      print("FILE::::::::::: ${pageModel.rotationDegrees}");
+
+      // Extraction branch
       if (pageModel.isSelectedForExtraction) {
         hasExtractedPages = true;
+
         _importAndMutatePage(
-          sourceBytes: originalBytes,
+          sourceDoc: sourceDoc,
           sourceIndex: pageModel.originalIndex,
           destinationDoc: extractionOutputDoc,
-          rotation: pageModel.syncfusionRotationValue,
+          rotation: pageModel.rotationDegrees,
+          isBlank: isBlankPage,
         );
       }
 
-      // If it's deleted, skip adding it to the main output document
+      // Delete branch
       if (pageModel.isDeleted) {
         continue;
       }
 
-      // Otherwise, add it to the main rearranged document
+      // Main output branch
       _importAndMutatePage(
-        sourceBytes: originalBytes,
+        sourceDoc: sourceDoc,
         sourceIndex: pageModel.originalIndex,
         destinationDoc: mainOutputDoc,
-        rotation: pageModel.syncfusionRotationValue,
+        rotation: pageModel.rotationDegrees,
+        isBlank: isBlankPage,
       );
     }
 
-    // 3. Save files out to disk
-    Map<String, File> outputFiles = {};
+    final Map<String, File> outputFiles = {};
 
     if (mainOutputDoc.pages.count > 0) {
-      final File mainFile = File('$outputDirectoryPath/reordered_document.pdf');
-      await mainFile.writeAsBytes(await mainOutputDoc.save());
-      outputFiles['main'] = mainFile;
+      final file = File('$outputDirectoryPath/reordered_document.pdf');
+      await file.writeAsBytes(await mainOutputDoc.save());
+      outputFiles['main'] = file;
     }
     mainOutputDoc.dispose();
 
     if (hasExtractedPages) {
-      final File extractedFile = File('$outputDirectoryPath/extracted_pages.pdf');
-      await extractedFile.writeAsBytes(await extractionOutputDoc.save());
-      outputFiles['extracted'] = extractedFile;
+      final file = File('$outputDirectoryPath/extracted_pages.pdf');
+      await file.writeAsBytes(await extractionOutputDoc.save());
+      outputFiles['extracted'] = file;
     }
     extractionOutputDoc.dispose();
+
+    sourceDoc.dispose();
 
     return outputFiles;
   }
 
-  /// Internal helper to pull a clean page structure from source bytes,
-  /// apply rotation transformations, and append it onto a destination document.
   static void _importAndMutatePage({
-    required List<int> sourceBytes,
+    required PdfDocument sourceDoc,
     required int sourceIndex,
     required PdfDocument destinationDoc,
     required int rotation,
+    required bool isBlank,
   }) {
-    // Open a temporary instance of the document to extract the individual page structural data
-    final PdfDocument tempSource = PdfDocument(inputBytes: sourceBytes);
-    
-    // Append the specific page into our new layout document template
-    final PdfPage importedPage = destinationDoc.pages.add(tempSource, sourceIndex);
-    
-    // Apply rotation modifications structurally if the user altered orientation
-    if (rotation != 0) {
-      switch (rotation) {
-        case 90:
-          importedPage.rotation = PdfPageRotation.rotateAngle90;
-          break;
-        case 180:
-          importedPage.rotation = PdfPageRotation.rotateAngle180;
-          break;
-        case 270:
-          importedPage.rotation = PdfPageRotation.rotateAngle270;
-          break;
-      }
+    Size targetSize;
+
+    if (isBlank) {
+      targetSize = sourceDoc.pages.count > 0
+          ? sourceDoc.pages[0].size
+          : const Size(595, 842);
+    } else {
+      targetSize = sourceDoc.pages[sourceIndex].size;
     }
-    
-    tempSource.dispose();
+
+    // 1. Isolate document settings per page using layout sections
+    final PdfSection section = destinationDoc.sections!.add();
+    section.pageSettings.size = targetSize;
+
+    // FIX 1: Hard reset every single margin edge to 0 to prevent default padding injection
+    section.pageSettings.margins.left = 0;
+    section.pageSettings.margins.top = 0;
+    section.pageSettings.margins.right = 0;
+    section.pageSettings.margins.bottom = 0;
+
+    // FIX 2: Set rotation flag directly onto the section level container
+    if (rotation != 0) {
+      section.pageSettings.rotate = _mapRotation(rotation);
+    }
+
+    // 2. Spawn the page inside our cleanly isolated section context
+    final PdfPage destinationPage = section.pages.add();
+
+    // FIX 3: Also set the rotation flag onto the specific page node for universal viewer support
+    if (rotation != 0) {
+      destinationPage.rotation = _mapRotation(rotation);
+    }
+
+    // 3. Paint layout contents matching client canvas bounds 1:1
+    if (!isBlank) {
+      final PdfPage sourcePage = sourceDoc.pages[sourceIndex];
+      final PdfTemplate template = sourcePage.createTemplate();
+
+      destinationPage.graphics.drawPdfTemplate(
+        template,
+        Offset.zero,
+        destinationPage
+            .getClientSize(), // FIX 4: Draws perfectly to zero-padded canvas edges
+      );
+    }
+  }
+
+  static PdfPageRotateAngle _mapRotation(int rotation) {
+    switch (rotation) {
+      case 1:
+        return PdfPageRotateAngle.rotateAngle90;
+      case 2:
+        return PdfPageRotateAngle.rotateAngle180;
+      case 3:
+        return PdfPageRotateAngle.rotateAngle270;
+      default:
+        return PdfPageRotateAngle.rotateAngle0;
+    }
   }
 }

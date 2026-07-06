@@ -31,7 +31,7 @@ class _PdfToolkitLoaderPageState extends State<PdfToolkitLoaderPage> {
 
     Navigator.pushReplacement(
       context,
-      MaterialPageRoute(builder: (_) => PdfEditorPage(pages: pages)),
+      MaterialPageRoute(builder: (_) => PdfEditorPage(pages: pages, sourcePdfPath: pdfPath )),
     );
   }
 
