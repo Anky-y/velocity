@@ -15,7 +15,7 @@ final operationTypes = [
     icon: LucideIcons.foldVertical200,
   ),
   OperationType(
-    name: "Merger",
+    name: "PDF TOOLKIT",
     description:
         "Combine multiple PDFs or media files into a single continuous document.",
     icon: LucideIcons.merge200,
