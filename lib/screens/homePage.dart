@@ -92,44 +92,44 @@ class HomePage extends StatelessWidget {
                 ),
 
                 TextButton(
-  onPressed: () {
-    // 1. Determine the destination based on the operation name
-    final nameLower = item.name.toLowerCase();
-    late final Widget destination;
+                  onPressed: () {
+                    // 1. Determine the destination based on the operation name
+                    final nameLower = item.name.toLowerCase();
+                    late final Widget destination;
 
-    if (nameLower == 'compressor') {
-      destination = FilePickerPage(
-        title: 'Compressor',
-        subtitle: 'Select files to compress',
-        allowAnyFile: true,
-        onFilesPicked: (operations) =>
-            CompressorConfigPage(operations: operations),
-      );
-    } else if (nameLower == 'merger') {
-      // Route to your PDF Toolkit Options page here
-      destination = const PdfTookKitOptions();
-    } else {
-      // Fallback for other items (like Converter)
-      destination = const FilePickerPage();
-    }
+                    if (nameLower == 'compressor') {
+                      destination = FilePickerPage(
+                        title: 'Compressor',
+                        subtitle: 'Select files to compress',
+                        allowAnyFile: true,
+                        onFilesPicked: (operations) =>
+                            CompressorConfigPage(operations: operations),
+                      );
+                    } else if (nameLower == 'pdf toolkit') {
+                      // Route to your PDF Toolkit Options page here
+                      destination = const PdfTookKitOptions();
+                    } else {
+                      // Fallback for other items (like Converter)
+                      destination = const FilePickerPage();
+                    }
 
-    // 2. Push the determined page onto the navigation stack
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (context) => destination),
-    );
-  },
-  child: const Text(
-    "Start",
-    style: TextStyle(
-      fontFamily: 'JetBrainsMonoVariable',
-      fontSize: 20,
-      fontVariations: <FontVariation>[
-        FontVariation('wght', 400.0),
-      ],
-    ),
-  ),
-),
+                    // 2. Push the determined page onto the navigation stack
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (context) => destination),
+                    );
+                  },
+                  child: const Text(
+                    "Start",
+                    style: TextStyle(
+                      fontFamily: 'JetBrainsMonoVariable',
+                      fontSize: 20,
+                      fontVariations: <FontVariation>[
+                        FontVariation('wght', 400.0),
+                      ],
+                    ),
+                  ),
+                ),
               ],
             ),
 
