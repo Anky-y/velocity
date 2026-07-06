@@ -20,7 +20,7 @@ class FilePickerPage extends StatelessWidget {
     this.subtitle = 'Convert documents, images, and audio seamlessly.',
     this.onFilesPicked,
     this.allowAnyFile = false,
-    this.allowMultiple = true, 
+    this.allowMultiple = true,
     this.allowedExtensions,
   });
 
@@ -53,78 +53,83 @@ class FilePickerPage extends StatelessWidget {
               child: RepaintBoundary(
                 child: GestureDetector(
                   onTap: () async {
-  List<PlatformFile>? pickedFiles;
-  
-  // 1. Determine the file type filter
-  final filterType = allowedExtensions != null && allowedExtensions!.isNotEmpty 
-      ? FileType.custom 
-      : FileType.any;
+                    List<PlatformFile>? pickedFiles;
 
-  // 2. Branch based on allowMultiple to completely avoid the deprecation warning
-  if (allowMultiple) {
-    // Multiple files: Returns a FilePickerResult
-    final result = await FilePicker.pickFiles(
-      type: filterType,
-      allowedExtensions: allowedExtensions,
-    );
-    pickedFiles = result?.files;
-  } else {
-    // Single file: Returns a PlatformFile directly
-    final singleFile = await FilePicker.pickFile(
-      type: filterType,
-      allowedExtensions: allowedExtensions,
-    );
-    // Wrap it in a list so the rest of your loop works identical to before
-    pickedFiles = singleFile != null ? [singleFile] : null; 
-  }
+                    // 1. Determine the file type filter
+                    final filterType =
+                        allowedExtensions != null &&
+                            allowedExtensions!.isNotEmpty
+                        ? FileType.custom
+                        : FileType.any;
 
-  // 3. Process the files
-  if (pickedFiles != null && pickedFiles.isNotEmpty) {
-    final operations = <FileOperationItem>[];
-    for (final file in pickedFiles) {
-      final extension = (file.extension ?? "").toLowerCase();
+                    // 2. Branch based on allowMultiple to completely avoid the deprecation warning
+                    if (allowMultiple) {
+                      // Multiple files: Returns a FilePickerResult
+                      final result = await FilePicker.pickFiles(
+                        type: filterType,
+                        allowedExtensions: allowedExtensions,
+                      );
+                      pickedFiles = result?.files;
+                    } else {
+                      // Single file: Returns a PlatformFile directly
+                      final singleFile = await FilePicker.pickFile(
+                        type: filterType,
+                        allowedExtensions: allowedExtensions,
+                      );
+                      // Wrap it in a list so the rest of your loop works identical to before
+                      pickedFiles = singleFile != null ? [singleFile] : null;
+                    }
 
-      if (!allowAnyFile) {
-        final supportedTargets = FormatRegistry.getAvailableTargets(extension);
-        if (supportedTargets.isEmpty) {
-          continue;
-        }
-      }
+                    // 3. Process the files
+                    if (pickedFiles != null && pickedFiles.isNotEmpty) {
+                      final operations = <FileOperationItem>[];
+                      for (final file in pickedFiles) {
+                        final extension = (file.extension ?? "").toLowerCase();
 
-      operations.add(
-        FileOperationItem(
-          id: file.identifier ?? file.name,
-          file: file,
-          originalExtension: extension,
-        ),
-      );
-    }
+                        if (!allowAnyFile) {
+                          final supportedTargets =
+                              FormatRegistry.getAvailableTargets(extension);
+                          if (supportedTargets.isEmpty) {
+                            continue;
+                          }
+                        }
 
-    if (operations.isEmpty) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('No supported files were selected.'),
-          ),
-        );
-      }
-      return;
-    }
+                        operations.add(
+                          FileOperationItem(
+                            id: file.identifier ?? file.name,
+                            file: file,
+                            originalExtension: extension,
+                          ),
+                        );
+                      }
 
-    if (context.mounted) {
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (context) =>
-              onFilesPicked?.call(operations) ??
-              FileDetailsPage(operations: operations),
-        ),
-      );
-    }
-  } else {
-    print("User canceled the picker");
-  }
-},
+                      if (operations.isEmpty) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'No supported files were selected.',
+                              ),
+                            ),
+                          );
+                        }
+                        return;
+                      }
+
+                      if (context.mounted) {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) =>
+                                onFilesPicked?.call(operations) ??
+                                FileDetailsPage(operations: operations),
+                          ),
+                        );
+                      }
+                    } else {
+                      print("User canceled the picker");
+                    }
+                  },
                   child: Container(
                     decoration: BoxDecoration(
                       // Darker background matching your UI screenshot
