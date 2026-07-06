@@ -2,10 +2,16 @@ import 'dart:async';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:velocity/models/pdfPageModel.dart';
+import 'package:velocity/screens/pdfProcessingPage.dart';
 
 class PdfEditorPage extends StatefulWidget {
   final List<PdfPageModel> pages;
-  const PdfEditorPage({super.key, required this.pages});
+  final sourcePdfPath;
+  const PdfEditorPage({
+    super.key,
+    required this.pages,
+    required this.sourcePdfPath,
+  });
 
   @override
   State<PdfEditorPage> createState() => _PdfEditorPageState();
@@ -754,86 +760,31 @@ class _PdfEditorPageState extends State<PdfEditorPage> {
   }
 
   Future<void> _finalize() async {
-  final extractCount = _extractedPageIds.length;
+    final snapshot = _pages.map((page) {
+      final id = page.originalIndex.toString();
 
-  // 1. Show a loading overlay while the PDF engine processes
-  showDialog(
-    context: context,
-    barrierDismissible: false,
-    builder: (context) => const PopScope(
-      canPop: false, // Prevent breaking out mid-process
-      child: Center(
-        child: CircularProgressIndicator(),
-      ),
-    ),
-  );
+      return PdfPageModel(
+        sourcePdfPath: page.sourcePdfPath,
+        originalIndex: page.originalIndex,
+        thumbnail: page.thumbnail,
 
-  try {
-    // Artificial delay example: replace with your actual file writing/processing async code if needed
-    await Future.delayed(const Duration(milliseconds: 600));
-
-    if (extractCount > 0) {
-      // --- MODE A: EXTRACT PAGES ---
-      // Collects only marked pages in their current arranged sequence
-      final List<Map<String, dynamic>> pagesToExtract = _pages
-          .where((page) => _extractedPageIds.contains(page.originalIndex.toString()))
-          .map((page) {
-            final String id = page.originalIndex.toString();
-            return {
-              'model': page,
-              'sourcePath': page.sourcePdfPath,     // null if blank page
-              'originalIndex': page.originalIndex,
-              'rotationDegrees': (_rotations[id] ?? 0) * 90,
-              'isBlank': page.sourcePdfPath == null,
-            };
-          })
-          .toList();
-
-      if (mounted) {
-        Navigator.pop(context); // Dismiss loading dialog
-        
-        // Return payload back to the calling screen
-        Navigator.pop(context, {
-          'action': 'extract',
-          'pages': pagesToExtract,
-        });
-      }
-    } else {
-      // --- MODE B: SAVE EDITED DOCUMENT ---
-      // Filters out deleted pages and maps the current sequence order
-      final List<Map<String, dynamic>> finalManifest = _pages
-          .where((page) => !_deletedPageIds.contains(page.originalIndex.toString()))
-          .map((page) {
-            final String id = page.originalIndex.toString();
-            return {
-              'sourcePath': page.sourcePdfPath,     // null if blank page
-              'originalIndex': page.originalIndex,
-              'rotationDegrees': (_rotations[id] ?? 0) * 90,
-              'isBlank': page.sourcePdfPath == null,
-            };
-          })
-          .toList();
-
-      if (mounted) {
-        Navigator.pop(context); // Dismiss loading dialog
-        
-        // Return payload back to the calling screen
-        Navigator.pop(context, {
-          'action': 'save',
-          'manifest': finalManifest,
-        });
-      }
-    }
-  } catch (error) {
-    if (mounted) {
-      Navigator.pop(context); // Dismiss loading dialog
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text("Failed to finalize document: $error"),
-          backgroundColor: Colors.redAccent,
-        ),
+        // attach UI state into model (or extend model if needed)
+        isDeleted: _deletedPageIds.contains(id),
+        isSelectedForExtraction: _extractedPageIds.contains(id),
+        rotationDegrees: _rotations[id] ?? 0,
       );
-    }
+    }).toList();
+
+    if (!mounted) return;
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PdfProcessingPage(
+          pages: snapshot,
+          originalPdfPath: widget.sourcePdfPath, // if you have it
+        ),
+      ),
+    );
   }
-}
 }
