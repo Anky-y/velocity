@@ -17,28 +17,43 @@ class PdfProcessingPage extends StatefulWidget {
   @override
   State<PdfProcessingPage> createState() => _PdfProcessingPageState();
 }
-
-class _PdfProcessingPageState extends State<PdfProcessingPage> {
-  double progress = 0;
+class _PdfProcessingPageState extends State<PdfProcessingPage> with SingleTickerProviderStateMixin {
+  late AnimationController _animationController;
+  bool _isProcessingComplete = false;
 
   @override
   void initState() {
     super.initState();
+    
+    // Setup an animation controller to smoothly animate the progress bar
+    _animationController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 3000), // Target time to reach 90%
+    );
+
+    // Start a smooth, linear crawl from 0.0 to 0.9
+    _animationController.animateTo(0.9, curve: Curves.easeOutCubic);
+
     _run();
+  }
+
+  @override
+  void dispose() {
+    _animationController.dispose();
+    super.dispose();
   }
 
   Future<void> _run() async {
     try {
-      // fake progress start
-      setState(() => progress = 0.1);
-
       final result = await PdfProcessingEngine.applyChanges(
         originalPdfPath: widget.originalPdfPath,
         modifiedPages: widget.pages,
-        outputDirectoryPath: "/storage/emulated/0/Download", // replace later
+        outputDirectoryPath: "/storage/emulated/0/Download",
       );
 
-      setState(() => progress = 1.0);
+      // Heavy lifting is done! Rapidly snap the progress bar to 100% smoothly
+      _isProcessingComplete = true;
+      await _animationController.animateTo(1.0, duration: const Duration(milliseconds: 300));
 
       if (!mounted) return;
 
@@ -50,11 +65,7 @@ class _PdfProcessingPageState extends State<PdfProcessingPage> {
       );
     } catch (e) {
       if (!mounted) return;
-
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text("Processing failed: $e")));
-
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Processing failed: $e")));
       Navigator.pop(context);
     }
   }
@@ -64,16 +75,31 @@ class _PdfProcessingPageState extends State<PdfProcessingPage> {
     return Scaffold(
       backgroundColor: const Color(0xFF121315),
       body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            CircularProgressIndicator(value: progress),
-            const SizedBox(height: 20),
-            Text(
-              "Processing PDF...",
-              style: const TextStyle(color: Colors.white),
-            ),
-          ],
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 40.0),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              // Animate the progress bar dynamically using AnimatedBuilder
+              AnimatedBuilder(
+                animation: _animationController,
+                builder: (context, child) {
+                  return LinearProgressIndicator(
+                    value: _animationController.value,
+                    backgroundColor: Colors.white12,
+                    color: Colors.blue,
+                    minHeight: 6,
+                    borderRadius: BorderRadius.circular(4),
+                  );
+                },
+              ),
+              const SizedBox(height: 24),
+              const Text(
+                "Processing PDF...",
+                style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w500),
+              ),
+            ],
+          ),
         ),
       ),
     );
