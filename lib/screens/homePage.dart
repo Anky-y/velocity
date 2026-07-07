@@ -4,6 +4,7 @@ import 'package:velocity/models/fileOperationModel.dart';
 import 'package:velocity/screens/SettingsPage.dart';
 import 'package:velocity/screens/compressorConfigPage.dart';
 import 'package:velocity/screens/filePickerPage.dart';
+import 'package:velocity/screens/pdfToolkitOptionspage.dart';
 import 'package:velocity/screens/recentFilesPage.dart';
 import 'package:velocity/widgets/banner_ad_widget.dart';
 
@@ -92,16 +93,27 @@ class HomePage extends StatelessWidget {
 
                 TextButton(
                   onPressed: () {
-                    final destination = item.name.toLowerCase() == 'compressor'
-                        ? FilePickerPage(
-                            title: 'Compressor',
-                            subtitle: 'Select files to compress',
-                            allowAnyFile: true,
-                            onFilesPicked: (operations) =>
-                                CompressorConfigPage(operations: operations),
-                          )
-                        : const FilePickerPage();
+                    // 1. Determine the destination based on the operation name
+                    final nameLower = item.name.toLowerCase();
+                    late final Widget destination;
 
+                    if (nameLower == 'compressor') {
+                      destination = FilePickerPage(
+                        title: 'Compressor',
+                        subtitle: 'Select files to compress',
+                        allowAnyFile: true,
+                        onFilesPicked: (operations) =>
+                            CompressorConfigPage(operations: operations),
+                      );
+                    } else if (nameLower == 'pdf toolkit') {
+                      // Route to your PDF Toolkit Options page here
+                      destination = const PdfTookKitOptions();
+                    } else {
+                      // Fallback for other items (like Converter)
+                      destination = const FilePickerPage();
+                    }
+
+                    // 2. Push the determined page onto the navigation stack
                     Navigator.push(
                       context,
                       MaterialPageRoute(builder: (context) => destination),
@@ -114,7 +126,6 @@ class HomePage extends StatelessWidget {
                       fontSize: 20,
                       fontVariations: <FontVariation>[
                         FontVariation('wght', 400.0),
-                        // Custom weight between 100.0 and 900.0
                       ],
                     ),
                   ),

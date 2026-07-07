@@ -11,6 +11,8 @@ class FilePickerPage extends StatelessWidget {
   final String subtitle;
   final Widget Function(List<FileOperationItem> operations)? onFilesPicked;
   final bool allowAnyFile;
+  final bool allowMultiple; // <-- NEW
+  final List<String>? allowedExtensions; // <-- NEW
 
   const FilePickerPage({
     super.key,
@@ -18,6 +20,8 @@ class FilePickerPage extends StatelessWidget {
     this.subtitle = 'Convert documents, images, and audio seamlessly.',
     this.onFilesPicked,
     this.allowAnyFile = false,
+    this.allowMultiple = true,
+    this.allowedExtensions,
   });
 
   @override
@@ -49,13 +53,37 @@ class FilePickerPage extends StatelessWidget {
               child: RepaintBoundary(
                 child: GestureDetector(
                   onTap: () async {
-                    FilePickerResult? result = await FilePicker.pickFiles(
-                      type: FileType.any,
-                    );
+                    List<PlatformFile>? pickedFiles;
 
-                    if (result != null) {
+                    // 1. Determine the file type filter
+                    final filterType =
+                        allowedExtensions != null &&
+                            allowedExtensions!.isNotEmpty
+                        ? FileType.custom
+                        : FileType.any;
+
+                    // 2. Branch based on allowMultiple to completely avoid the deprecation warning
+                    if (allowMultiple) {
+                      // Multiple files: Returns a FilePickerResult
+                      final result = await FilePicker.pickFiles(
+                        type: filterType,
+                        allowedExtensions: allowedExtensions,
+                      );
+                      pickedFiles = result?.files;
+                    } else {
+                      // Single file: Returns a PlatformFile directly
+                      final singleFile = await FilePicker.pickFile(
+                        type: filterType,
+                        allowedExtensions: allowedExtensions,
+                      );
+                      // Wrap it in a list so the rest of your loop works identical to before
+                      pickedFiles = singleFile != null ? [singleFile] : null;
+                    }
+
+                    // 3. Process the files
+                    if (pickedFiles != null && pickedFiles.isNotEmpty) {
                       final operations = <FileOperationItem>[];
-                      for (final file in result.files) {
+                      for (final file in pickedFiles) {
                         final extension = (file.extension ?? "").toLowerCase();
 
                         if (!allowAnyFile) {
