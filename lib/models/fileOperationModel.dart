@@ -21,9 +21,10 @@ class FileOperationItem {
   final String id;
   PlatformFile file; // The actual file picked
   final String originalExtension; // e.g., 'png'
-  String?
-  selectedTargetExtension; // e.g., 'pdf' (null if user hasn't picked yet)
-
+  String? selectedTargetExtension; // e.g., 'pdf' (null if compressing)
+  final int? originalSize;
+  // 🚀 New: Explicitly track if this item is in a compression pipeline
+  bool isCompression;
   ConversionStatus status;
   double progress;
 
@@ -32,17 +33,21 @@ class FileOperationItem {
     required this.file,
     required this.originalExtension,
     this.selectedTargetExtension,
+    this.isCompression =
+        false, // Defaults to false so your old conversion views don't break!
     this.status = ConversionStatus.pending,
     this.progress = 0.0,
+    this.originalSize,
   });
+
+  // 🚀 FIX: A file is ready if it's a compression task, OR if a conversion target is selected!
+  bool get isReady => isCompression || selectedTargetExtension != null;
 
   // Dynamically lookup what this specific file can be converted into
   List<String> get availableTargetExtensions {
+    if (isCompression) return [originalExtension]; // Compression targets itself
     return FormatRegistry.conversionRules[originalExtension] ?? [];
   }
-
-  // Helper to check if this item is ready for processing
-  bool get isReady => selectedTargetExtension != null;
 
   // Helper to check if a universal format is supported by this file
   bool supportsFormat(String format) {
@@ -54,6 +59,7 @@ class FileOperationItem {
     PlatformFile? file,
     String? originalExtension,
     String? selectedTargetExtension,
+    bool? isCompression, // Added to copyWith matrix
     ConversionStatus? status,
     double? progress,
   }) {
@@ -63,6 +69,7 @@ class FileOperationItem {
       originalExtension: originalExtension ?? this.originalExtension,
       selectedTargetExtension:
           selectedTargetExtension ?? this.selectedTargetExtension,
+      isCompression: isCompression ?? this.isCompression,
       status: status ?? this.status,
       progress: progress ?? this.progress,
     );

@@ -14,7 +14,6 @@ class ConversionCompletedPage extends StatelessWidget {
 
   const ConversionCompletedPage({super.key, required this.operations});
 
-
   // --- MASS DOWNLOAD LOGIC ---
   Future<void> _downloadAllFiles(BuildContext context) async {
     try {
@@ -23,13 +22,12 @@ class ConversionCompletedPage extends StatelessWidget {
 
       for (final item in operations) {
         final srcExt = item.originalExtension;
-        final targetExt = item.selectedTargetExtension;
+        final targetExt = item.selectedTargetExtension ?? srcExt;
         final filePath = item.file.path;
 
-        if (filePath == null || targetExt == null) continue;
+        if (filePath == null) continue;
 
         final file = File(filePath);
-
         if (!await file.exists()) continue;
 
         // Save into the appropriate public location
@@ -58,9 +56,9 @@ class ConversionCompletedPage extends StatelessWidget {
 
       if (context.mounted && savedMediaCount > 0) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text("Successfully saved $savedMediaCount files!"),
-            backgroundColor: const Color(0xFF64FFDA),
+          const SnackBar(
+            content: Text("Successfully saved files to Velocity folder!"),
+            backgroundColor: Color(0xFF64FFDA),
           ),
         );
       }
@@ -84,11 +82,10 @@ class ConversionCompletedPage extends StatelessWidget {
         .toList();
 
     if (filesToShare.isNotEmpty) {
-      // Invoke sharing using the new Instance + ShareParams approach
       SharePlus.instance.share(
         ShareParams(
           files: filesToShare,
-          text: 'Check out my converted files from Velocity!',
+          text: 'Check out my processed files from Velocity!',
         ),
       );
     }
@@ -97,10 +94,11 @@ class ConversionCompletedPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF121315), // Deep dark theme background
+      backgroundColor: const Color(0xFF121315),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 16.0),
+          // 🚀 FIX: Wrap layout in a single scroll view + explicit padding instead of broken Spacers to prevent thread freezing
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -113,256 +111,290 @@ class ConversionCompletedPage extends StatelessWidget {
                       Navigator.of(context).popUntil((route) => route.isFirst),
                 ),
               ),
-              const Spacer(),
 
-              // --- CONCENTRIC HERO SUCCESS BADGE ---
-              Center(
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    // Outer decorative ring
-                    Container(
-                      height: 110,
-                      width: 110,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: const Color(0xFF64FFDA).withValues(alpha: 0.2),
-                          width: 2,
-                        ),
-                      ),
-                    ),
-                    // Inner filled check circle
-                    Container(
-                      height: 90,
-                      width: 90,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFF64FFDA), // Accent teal
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.check,
-                        color: Color(0xFF121315), // Dark matching contrast
-                        size: 44,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 32),
-
-              // --- HEADINGS ---
-              Center(
-                child: Text(
-                  "Conversion Complete",
-                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Center(
-                child: Text(
-                  "${operations.length} files processed",
-                  style: const TextStyle(color: Colors.grey, fontSize: 14),
-                ),
-              ),
-              const Spacer(),
-
-              // --- DUAL MAIN ACTION ACTION BUTTONS ---
-              ElevatedButton.icon(
-                onPressed: () => _downloadAllFiles(context),
-                icon: const Icon(
-                  Icons.file_download_outlined,
-                  color: Color(0xFF121315),
-                ),
-                label: const Text(
-                  "Download All",
-                  style: TextStyle(
-                    color: Color(0xFF121315),
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                  ),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF64FFDA),
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(24),
-                  ),
-                  elevation: 0,
-                ),
-              ),
-              const SizedBox(height: 12),
-
-              OutlinedButton.icon(
-                onPressed: _shareAllFiles,
-                icon: const Icon(
-                  Icons.share_outlined,
-                  color: Colors.white,
-                  size: 20,
-                ),
-                label: const Text(
-                  "Share",
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w500,
-                    fontSize: 16,
-                  ),
-                ),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  side: const BorderSide(color: Colors.white30, width: 1.5),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(24),
-                  ),
-                ),
-              ),
-              const Spacer(),
-
-              // --- PROCESSED FILES CONSTRAINED QUEUE BOX ---
-              Container(
-                decoration: BoxDecoration(
-                  color: const Color(0xFF1E2024),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: Colors.white10),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Inner Queue Header Label Bar
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 12,
-                      ),
-                      decoration: const BoxDecoration(
-                        border: Border(
-                          bottom: BorderSide(color: Colors.white10),
-                        ),
-                      ),
-                      child: const Text(
-                        "PROCESSED FILES",
-                        style: TextStyle(
-                          color: Colors.grey,
-                          fontSize: 11,
-                          letterSpacing: 1.2,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-
-                    // Core List Scroll Area
-                    ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxHeight: MediaQuery.of(context).size.height * 0.28,
-                      ),
-                      child: ListView.separated(
-                        shrinkWrap: true,
-                        itemCount: operations.length,
-                        separatorBuilder: (_, _) =>
-                            const Divider(color: Colors.white10, height: 1),
-                        itemBuilder: (context, index) {
-                          final item = operations[index];
-
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16.0,
-                              vertical: 12.0,
+              Expanded(
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const SizedBox(height: 24),
+                      // --- CONCENTRIC HERO SUCCESS BADGE ---
+                      Center(
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            Container(
+                              height: 110,
+                              width: 110,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: const Color(
+                                    0xFF64FFDA,
+                                  ).withValues(alpha: 0.2),
+                                  width: 2,
+                                ),
+                              ),
                             ),
-                            child: Row(
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.all(8),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white.withValues(alpha: 0.05),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Icon(
-                                    Icons.movie_creation_outlined,
-                                    color: Colors.grey[400],
-                                    size: 22,
-                                  ),
-                                ),
-                                const SizedBox(width: 14),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        item.file.name,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w500,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        "${item.originalExtension.toUpperCase()} → ${item.selectedTargetExtension?.toUpperCase()} · ${(item.file.size / 1024 / 1024).toStringAsFixed(1)} MB",
-                                        style: TextStyle(
-                                          color: Colors.grey[500],
-                                          fontSize: 12,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
+                            Container(
+                              height: 90,
+                              width: 90,
+                              decoration: const BoxDecoration(
+                                color: Color(0xFF64FFDA),
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(
+                                Icons.check,
+                                color: Color(0xFF121315),
+                                size: 44,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 32),
 
-                                // Text Action trigger anchor
-                                TextButton(
-                                  onPressed: () async {
-                                    if (item.file.path != null) {
-                                      // Open the file from its temporary cache path directly
-                                      final result = await OpenFilex.open(
-                                        item.file.path!,
-                                      );
+                      // --- HEADINGS ---
+                      Center(
+                        child: Text(
+                          "Process Complete",
+                          style: Theme.of(context).textTheme.headlineMedium
+                              ?.copyWith(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                              ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Center(
+                        child: Text(
+                          "${operations.length} files processed successfully",
+                          style: const TextStyle(
+                            color: Colors.grey,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 36),
 
-                                      if (result.type != ResultType.done) {
-                                        ScaffoldMessenger.of(
-                                          context,
-                                        ).showSnackBar(
-                                          SnackBar(
-                                            content: Text(
-                                              "Could not open file: ${result.message}",
+                      // --- DUAL MAIN ACTION BUTTONS ---
+                      ElevatedButton.icon(
+                        onPressed: () => _downloadAllFiles(context),
+                        icon: const Icon(
+                          Icons.file_download_outlined,
+                          color: Color(0xFF121315),
+                        ),
+                        label: const Text(
+                          "Save All to Device",
+                          style: TextStyle(
+                            color: Color(0xFF121315),
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
+                          ),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF64FFDA),
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(24),
+                          ),
+                          elevation: 0,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+
+                      OutlinedButton.icon(
+                        onPressed: _shareAllFiles,
+                        icon: const Icon(
+                          Icons.share_outlined,
+                          color: Colors.white,
+                          size: 20,
+                        ),
+                        label: const Text(
+                          "Share All",
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w500,
+                            fontSize: 16,
+                          ),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          side: const BorderSide(
+                            color: Colors.white30,
+                            width: 1.5,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(24),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 36),
+
+                      // --- PROCESSED FILES CONSTRAINED QUEUE BOX ---
+                      Container(
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF1E2024),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: Colors.white10),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 12,
+                              ),
+                              decoration: const BoxDecoration(
+                                border: Border(
+                                  bottom: BorderSide(color: Colors.white10),
+                                ),
+                              ),
+                              child: const Text(
+                                "PROCESSED FILES",
+                                style: TextStyle(
+                                  color: Colors.grey,
+                                  fontSize: 11,
+                                  letterSpacing: 1.2,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+
+                            // Core List Scroll Area
+                            ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxHeight:
+                                    MediaQuery.of(context).size.height * 0.3,
+                              ),
+                              child: ListView.separated(
+                                shrinkWrap: true,
+                                physics: const ClampingScrollPhysics(),
+                                itemCount: operations.length,
+                                separatorBuilder: (_, _) => const Divider(
+                                  color: Colors.white10,
+                                  height: 1,
+                                ),
+                                itemBuilder: (context, index) {
+                                  final item = operations[index];
+                                  final newSizeInMB =
+                                      (item.file.size / (1024 * 1024))
+                                          .toStringAsFixed(1);
+
+                                  final String sizeDisplay;
+                                  if (item.originalSize != null) {
+                                    final oldSizeInMB =
+                                        (item.originalSize! / (1024 * 1024))
+                                            .toStringAsFixed(1);
+                                    sizeDisplay =
+                                        "$oldSizeInMB MB → $newSizeInMB MB";
+                                  } else {
+                                    sizeDisplay = "$newSizeInMB MB";
+                                  }
+
+                                  // Combine format labels with the size progression
+                                  final String subtitleDetails =
+                                      item.isCompression
+                                      ? "${item.originalExtension.toUpperCase()} · $sizeDisplay"
+                                      : "${item.originalExtension.toUpperCase()} → ${item.selectedTargetExtension?.toUpperCase()} · $sizeDisplay";
+
+                                  return Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 16.0,
+                                      vertical: 12.0,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Container(
+                                          padding: const EdgeInsets.all(8),
+                                          decoration: BoxDecoration(
+                                            color: Colors.white.withValues(
+                                              alpha: 0.05,
+                                            ),
+                                            borderRadius: BorderRadius.circular(
+                                              8,
                                             ),
                                           ),
-                                        );
-                                      }
-                                    } else {
-                                      ScaffoldMessenger.of(
-                                        context,
-                                      ).showSnackBar(
-                                        const SnackBar(
-                                          content: Text(
-                                            "File path is missing!",
+                                          child: Icon(
+                                            item.isCompression
+                                                ? Icons.compress
+                                                : Icons.movie_creation_outlined,
+                                            color: Colors.grey[400],
+                                            size: 22,
                                           ),
                                         ),
-                                      );
-                                    }
-                                  },
-                                  child: const Text(
-                                    "Open",
-                                    style: TextStyle(
-                                      color: Color(0xFF64FFDA),
-                                      fontWeight: FontWeight.bold,
+                                        const SizedBox(width: 14),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                item.file.name,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: 14,
+                                                  fontWeight: FontWeight.w500,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                subtitleDetails,
+                                                style: TextStyle(
+                                                  color: Colors.grey[500],
+                                                  fontSize: 12,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        TextButton(
+                                          onPressed: () async {
+                                            if (item.file.path != null) {
+                                              final result =
+                                                  await OpenFilex.open(
+                                                    item.file.path!,
+                                                  );
+                                              if (result.type !=
+                                                      ResultType.done &&
+                                                  context.mounted) {
+                                                ScaffoldMessenger.of(
+                                                  context,
+                                                ).showSnackBar(
+                                                  SnackBar(
+                                                    content: Text(
+                                                      "Could not open file: ${result.message}",
+                                                    ),
+                                                  ),
+                                                );
+                                              }
+                                            }
+                                          },
+                                          child: const Text(
+                                            "Open",
+                                            style: TextStyle(
+                                              color: Color(0xFF64FFDA),
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                  ),
-                                ),
-                              ],
+                                  );
+                                },
+                              ),
                             ),
-                          );
-                        },
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 24),
+                    ],
+                  ),
                 ),
               ),
-              const Spacer(),
 
               // --- BOTTOM BACK LINK ---
               Center(

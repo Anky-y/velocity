@@ -1,12 +1,11 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:velocity/core/helper/util.dart';
 import 'package:velocity/data/format_registry.dart';
 import 'package:velocity/models/fileOperationModel.dart';
 import 'package:velocity/screens/progressPage.dart';
 import 'package:velocity/screens/completedPage.dart';
+import 'package:velocity/services/compression/compression_manager.dart';
 
 class CompressorConfigPage extends StatefulWidget {
   final List<FileOperationItem> operations;
@@ -18,6 +17,9 @@ class CompressorConfigPage extends StatefulWidget {
 }
 
 class _CompressorConfigPageState extends State<CompressorConfigPage> {
+  // --- LOCAL MUTABLE QUEUES ---
+  late List<FileOperationItem> _activeOperations;
+  List<FileOperationItem> _skippedOperations = [];
   // --- SHARED SETTINGS ---
   String compressionProfile = 'Balanced';
 
@@ -42,14 +44,63 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
   String pdfDownscaleDpi = 'Off';
   bool pdfRemoveMetadata = true;
 
+  @override
+  void initState() {
+    super.initState();
+    _initializeAndFilterQueue();
+  }
+
+  void _initializeAndFilterQueue() {
+    _activeOperations = [];
+    _skippedOperations = [];
+
+    for (var op in widget.operations) {
+      final ext = op.originalExtension.toLowerCase();
+
+      // Look up the category safely without using getMediaType to prevent null crashes
+      final category = FormatRegistry.extensionToCategory[ext];
+
+      if (category == 'image' || category == 'video' || category == 'audio') {
+        // These entire categories are supported for compression
+        _activeOperations.add(op);
+      } else if (category == 'document' && ext == 'pdf') {
+        // If it's a document, ONLY accept it if it's explicitly a PDF
+        _activeOperations.add(op);
+      } else {
+        // Everything else (docx, txt, or completely unknown formats) gets skipped
+        _skippedOperations.add(op);
+      }
+    }
+
+    // Display a post-frame notice if any files were omitted
+    if (_skippedOperations.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Skipped ${_skippedOperations.length} unsupported file(s) for compression.',
+              ),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
+      });
+    }
+  }
+
   Future<void> _startCompression() async {
-    if (widget.operations.isEmpty) return;
+    if (_activeOperations.isEmpty) return;
+
+    for (var operation in _activeOperations) {
+      operation.isCompression = true;
+    }
 
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => ConversionProgressPage(
-          operations: widget.operations,
+          operations: _activeOperations,
           title: 'Compressing',
           cancelButtonLabel: 'Cancel Compression',
           executeOperation: _executeCompression,
@@ -74,23 +125,33 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
       throw Exception('Source file not found on disk.');
     }
 
-    final tempDir = await getTemporaryDirectory();
-    final originalName = p.basenameWithoutExtension(inputPath);
-    final outputPath = p.join(
-      tempDir.path,
-      '${originalName}_compressed.${operation.originalExtension}',
-    );
+    // 🚀 FIX: Instead of just copying the file here, invoke your CompressionManager
+    // and pass all your UI state configurations directly down the pipeline!
+    return await CompressionManager.execute(
+      filePath: inputPath,
+      extension: operation.originalExtension,
+      onProgress: onProgress,
 
-    final mediaType = FormatRegistry.getMediaType(operation.originalExtension);
-    debugPrint(
-      'Starting compression profile ($compressionProfile) for type: $mediaType',
-    );
+      // --- Image Settings ---
+      imageQuality: imageQuality,
+      imageResize: imageResize,
 
-    onProgress(0.1);
-    final outputFile = await sourceFile.copy(outputPath);
-    await Future.delayed(const Duration(milliseconds: 400));
-    onProgress(1.0);
-    return outputFile;
+      // --- Video Settings ---
+      videoQuality: videoQuality,
+      videoResolution: videoResolution,
+      videoFrameRate: videoFrameRate,
+      videoAudioQuality: videoAudioQuality,
+
+      // --- Audio Settings ---
+      audioBitrate: audioBitrate,
+      audioSampleRate: audioSampleRate,
+      audioChannels: audioChannels,
+
+      // --- Document / PDF Settings ---
+      pdfImageQuality: pdfImageQuality,
+      pdfDownscaleDpi: pdfDownscaleDpi,
+      pdfRemoveMetadata: pdfRemoveMetadata,
+    );
   }
 
   // Automatically aligns internal adjustments when macro global profile shifts
@@ -127,7 +188,7 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
   @override
   Widget build(BuildContext context) {
     // Collect uniquely identified media types in the operation list queue
-    final presentMediaTypes = widget.operations
+    final presentMediaTypes = _activeOperations
         .map((op) => FormatRegistry.getMediaType(op.originalExtension))
         .toSet();
 
@@ -175,7 +236,7 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
                                   ),
                                   const SizedBox(height: 4),
                                   Text(
-                                    "Preset for ${widget.operations.length} queued files",
+                                    "Preset for ${_activeOperations.length} queued files",
                                     style: Theme.of(
                                       context,
                                     ).textTheme.bodySmall,
@@ -238,7 +299,7 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
                     // --- QUEUE HEADER ---
                     SliverToBoxAdapter(
                       child: Text(
-                        "Queue (${widget.operations.length})",
+                        "Queue (${_activeOperations.length})",
                         style: Theme.of(context).textTheme.labelLarge,
                       ),
                     ),
@@ -250,7 +311,7 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
                         BuildContext context,
                         int index,
                       ) {
-                        final operation = widget.operations[index];
+                        final operation = _activeOperations[index];
                         final mediaType = FormatRegistry.getMediaType(
                           operation.originalExtension,
                         );
@@ -310,7 +371,7 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
                                     visualDensity: VisualDensity.compact,
                                     onPressed: () {
                                       setState(() {
-                                        widget.operations.removeAt(index);
+                                        _activeOperations.removeAt(index);
                                       });
                                     },
                                   ),
@@ -319,7 +380,7 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
                             ),
                           ),
                         );
-                      }, childCount: widget.operations.length),
+                      }, childCount: _activeOperations.length),
                     ),
                   ],
                 ),
@@ -328,12 +389,12 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
 
               // --- EXECUTE COMPRESSION BUTTON ---
               ElevatedButton.icon(
-                onPressed: widget.operations.isNotEmpty
+                onPressed: _activeOperations.isNotEmpty
                     ? _startCompression
                     : null,
                 icon: const Icon(Icons.compress, color: Colors.black),
                 label: Text(
-                  "COMPRESS ${widget.operations.length} FILES",
+                  "COMPRESS ${_activeOperations.length} FILES",
                   style: const TextStyle(
                     color: Colors.black,
                     fontWeight: FontWeight.bold,

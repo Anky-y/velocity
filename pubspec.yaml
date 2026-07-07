@@ -29,6 +29,8 @@ dependencies:
   google_mobile_ads: ^9.0.0
   syncfusion_flutter_pdf: ^33.2.15
   pdfx: ^2.9.2
+  flutter_image_compress: ^2.4.0
+  simple_pdf_compression: ^0.0.2
 dev_dependencies:
   flutter_test:
     sdk: flutter

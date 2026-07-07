@@ -41,6 +41,9 @@ class _ConversionProgressPageState extends State<ConversionProgressPage> {
   Future<void> _runOperationPipeline() async {
     for (var operation in widget.operations) {
       if (!operation.isReady || operation.file.path == null) {
+        debugPrint(
+          '⚠️ Skipping operation! isReady: ${operation.isReady}, path: ${operation.file.path}',
+        );
         continue;
       }
 
@@ -57,6 +60,11 @@ class _ConversionProgressPageState extends State<ConversionProgressPage> {
             operation.progress = progressValue;
           });
         });
+        // Verify the compressed file exists and has size bytes
+        final fileSize = await convertedFile.length();
+        debugPrint(
+          '✅ Compression successful! Output size: $fileSize bytes at ${convertedFile.path}',
+        );
 
         setState(() {
           operation.file = PlatformFile(
@@ -68,7 +76,13 @@ class _ConversionProgressPageState extends State<ConversionProgressPage> {
           operation.status = ConversionStatus.done;
           operation.progress = 1.0;
         });
-      } catch (_) {
+      } catch (e, stackTrace) {
+        // 🔍 Diagnostic 2: Capture and print the exact native pipeline error
+        debugPrint(
+          '❌ CRITICAL: Compression pipeline failed for ${operation.file.name}',
+        );
+        debugPrint('Error details: $e');
+        debugPrint('Stacktrace: $stackTrace');
         setState(() {
           operation.status = ConversionStatus.failed;
           operation.progress = 0.0;
@@ -83,7 +97,9 @@ class _ConversionProgressPageState extends State<ConversionProgressPage> {
     final completelyFinishedOps = widget.operations
         .where((op) => op.status == ConversionStatus.done)
         .toList();
-
+    debugPrint(
+      '🏁 Navigating to completed page with ${completelyFinishedOps.length} items.',
+    );
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(
