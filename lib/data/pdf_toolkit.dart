@@ -35,7 +35,7 @@ final List<PdfToolItem> pdfTools = [
   ),
   PdfToolItem(
     name: "PDF TOOLKIT",
-    description: "blank",
+    description: "Extract, rotate, delete, or reorder the pages here",
     icon: LucideIcons.fileSpreadsheet200,
     destination: FilePickerPage(
       title: 'Reorder Pages',
