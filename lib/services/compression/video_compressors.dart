@@ -49,7 +49,7 @@ class VideoCompressors {
 
     print("COMMANDDDDDDDDDDDDDDD: $command");
 
-    return VideoAudioConverters.convertVideoAudioFormat(
+    return VideoAudioConverters.convertVideoAudioFormat(inputPath: inputPath,
       outputPath: outputPath,
       command: command,
       onProgress: onProgress,
