@@ -156,6 +156,7 @@ class ConversionManager {
     }
 
     return VideoAudioConverters.convertVideoAudioFormat(
+      inputPath: inputPath,
       outputPath: outputPath,
       command: command,
       onProgress: onProgress,
