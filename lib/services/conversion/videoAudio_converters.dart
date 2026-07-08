@@ -1,92 +1,93 @@
 import 'dart:async';
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:ffmpeg_kit_flutter_new/ffmpeg_kit.dart';
+import 'package:ffmpeg_kit_flutter_new/ffprobe_kit.dart';
 import 'package:ffmpeg_kit_flutter_new/return_code.dart';
-import 'package:ffmpeg_kit_flutter_new/session.dart';
+import 'package:ffmpeg_kit_flutter_new/ffmpeg_kit_config.dart'; // 🚀 IMPORT THIS FOR STABLE STATS
 
 class VideoAudioConverters {
-  /// Pure worker function dedicated strictly to handling FFmpeg video/audio encoding tasks
   static Future<File> convertVideoAudioFormat({
-    required String command,
+    required String inputPath,
     required String outputPath,
+    required String command,
     void Function(double progress)? onProgress,
   }) async {
     final completer = Completer<File>();
-    // final cleanTarget = targetExtension
-    //     .toLowerCase()
-    //     .replaceAll('.', '')
-    //     .trim();
-    // // Build the core FFmpeg instruction payload
-    // String command;
-    // if (cleanTarget == 'gif') {
-    //   command = '-i "$inputPath" -vf "fps=10,scale=160:-1" -an "$outputPath"';
-    // } else if (cleanTarget == 'webm') {
-    //   // Universal WebM target delivery
-    //   command =
-    //       '-i "$inputPath" -c:v libvpx -pix_fmt yuv420p -c:a libvorbis "$outputPath"';
-    // } else if (['mp4', 'mov', 'avi', 'mkv'].contains(cleanTarget)) {
-    //   // Standard universal container codecs
-    //   command =
-    //       '-i "$inputPath" -c:v libx264 -pix_fmt yuv420p -c:a aac -b:a 128k "$outputPath"';
-    // } else if ([
-    //   'png',
-    //   'jpg',
-    //   'jpeg',
-    //   'bmp',
-    //   'ico',
-    //   'tiff',
-    // ].contains(cleanTarget)) {
-    //   // 🖼️ EXTRACT FIRST FRAME FROM ANIMATION TO STATIC IMAGE
-    //   command = '-i "$inputPath" -vframes 1 "$outputPath" -y';
-    // } else {
-    //   // Pure audio outputs (mp3, wav, m4a, flac, ogg)
-    //   command = '-i "$inputPath" -vn "$outputPath"';
-    // }
 
-    onProgress?.call(0.2); // FFmpeg task initialization point
+    // Wrap the passed progress function with a loud print statement
+    void wrappedOnProgress(double val) {
+      debugPrint('📢 ONPROGRESS() CALLED WITH VALUE: ${(val * 100).toStringAsFixed(1)}%');
+      if (onProgress != null) {
+        onProgress(val);
+      }
+    }
 
+    debugPrint('\n====================================================');
+    debugPrint('🚀 STARTING FFMPEG CONVERSION PIPELINE');
+    debugPrint('📁 INPUT PATH: $inputPath');
+    debugPrint('💻 COMMAND: $command');
+    debugPrint('====================================================\n');
+
+    // 1. Fetch the total duration
+    double totalDuration = 0.0;
+    try {
+      final session = await FFprobeKit.getMediaInformation(inputPath);
+      final info = session.getMediaInformation();
+      final durationStr = info?.getDuration();
+      
+      if (durationStr != null) {
+        totalDuration = double.tryParse(durationStr) ?? 0.0;
+        debugPrint('⏱️ SUCCESS: DURATION CALCULATED AS $totalDuration SECONDS');
+      } else {
+        debugPrint('⚠️ WARNING: FFPROBE RETURNED A NULL DURATION STRING!');
+      }
+    } catch (e) {
+      debugPrint('❌ ERROR: COULD NOT GET MEDIA DURATION: $e');
+    }
+
+    // 2. Enable global statistics monitoring explicitly
+    if (totalDuration > 0.0) {
+      FFmpegKitConfig.enableStatisticsCallback((statistics) {
+        final timeInMs = statistics.getTime(); 
+        if (timeInMs > 0) {
+          final currentSeconds = timeInMs / 1000.0;
+          double progress = currentSeconds / totalDuration;
+          
+          debugPrint('🔄 STATS ENGINE DETECTED -> RAW TIME: $timeInMs ms | EMITTING PROGRESS');
+          
+          if (progress > 0.99) progress = 0.99;
+          if (progress < 0.01) progress = 0.01;
+          
+          wrappedOnProgress(progress);
+        }
+      });
+    }
+
+    // 3. Execute FFmpeg
     await FFmpegKit.executeAsync(
       command,
-      (Session session) async {
-        final returnCode = await session.getReturnCode();
+      // --- COMPLETION CALLBACK ---
+      (session) async {
+        // Disable the global statistics callback when finished to avoid leaks
+        FFmpegKitConfig.enableStatisticsCallback(null);
 
+        final returnCode = await session.getReturnCode();
         if (ReturnCode.isSuccess(returnCode)) {
-          onProgress?.call(1.0); // Signal task completion
+          debugPrint('✅ FFMPEG SUCCESS! SNAPPING PROGRESS TO 100%');
+          wrappedOnProgress(1.0); 
           completer.complete(File(outputPath));
         } else {
-          final logList = await session.getLogs();
-          final String systemErrors = logList
-              .map((l) => l.getMessage())
-              .where(
-                (msg) =>
-                    msg.contains('Error') ||
-                    msg.contains('Invalid') ||
-                    msg.contains('Cannot'),
-              )
-              .take(
-                3,
-              ) // Grab the top 3 lines so it doesn't overflow your UI display panel
-              .join(' | ');
-
-          final cleanErrorMessage = systemErrors.isNotEmpty
-              ? systemErrors
-              : "FFmpeg internal pipe failure.";
-
-          completer.completeError(
-            Exception(
-              "Video Conversion Failed (Code: $returnCode).\nLogs: $cleanErrorMessage",
-            ),
-          );
+          final logs = await session.getAllLogsAsString();
+          debugPrint('❌ CRITICAL: FFMPEG FAILED!');
+          debugPrint('❌ LOGS: $logs');
+          completer.completeError(Exception("FFmpeg failed: $logs"));
         }
       },
-      (log) {
-        // Optional: Route raw console logs here if required for deep debugging
-        print('🎥 [FFmpeg Log]: ${log.getMessage()}');
-      },
-      (statistics) {
-        // Optional: Parse frame count vs total duration to map a rolling layout percentage
-        onProgress?.call(0.5);
-      },
+      // --- LOG CALLBACK ---
+      null, 
+      // --- LOCAL STATISTICS CALLBACK ---
+      null,
     );
 
     return completer.future;
