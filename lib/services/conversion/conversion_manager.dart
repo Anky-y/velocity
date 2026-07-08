@@ -64,6 +64,7 @@ class ConversionManager {
         inputPath: filePath,
         outputPath: outputPath,
         targetExtension: targetExtension,
+        onProgress: onProgress,
       );
     }
   }
