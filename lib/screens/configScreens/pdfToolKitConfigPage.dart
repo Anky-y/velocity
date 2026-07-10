@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:velocity/models/pdfPageModel.dart';
-import 'package:velocity/screens/pdfProcessingPage.dart';
+import 'package:velocity/screens/pdfToolkitScreens/pdfProcessingPage.dart';
 
 class PdfEditorPage extends StatefulWidget {
   final List<PdfPageModel> pages;
@@ -88,6 +88,7 @@ class _PdfEditorPageState extends State<PdfEditorPage> {
   }
 
   void _toggleExtraction(String id) {
+    print("TOGGLING EXTRACTION FOR ${id}");
     if (_deletedPageIds.contains(id)) return;
     setState(() {
       if (_extractedPageIds.contains(id)) {
@@ -739,6 +740,7 @@ class _PdfEditorPageState extends State<PdfEditorPage> {
 
   Widget _buildBottomBar() {
     final extractCount = _extractedPageIds.length;
+    print("extracted count is${extractCount}");
     return Padding(
       padding: const EdgeInsets.all(16),
       child: SizedBox(
@@ -762,7 +764,7 @@ class _PdfEditorPageState extends State<PdfEditorPage> {
   Future<void> _finalize() async {
     final snapshot = _pages.map((page) {
       final id = page.originalIndex.toString();
-
+      print("THE PAGE ID ISSSSS ${id}");
       return PdfPageModel(
         sourcePdfPath: page.sourcePdfPath,
         originalIndex: page.originalIndex,

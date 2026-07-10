@@ -3,9 +3,9 @@ import 'package:velocity/widgets/format_selector.dart';
 import 'package:velocity/core/helper/util.dart';
 import 'package:velocity/data/format_registry.dart';
 import 'package:velocity/models/fileOperationModel.dart';
-import 'package:velocity/screens/progressPage.dart';
+import 'package:velocity/screens/sharedScreens/progressPage.dart';
 import 'package:velocity/services/conversion/conversion_manager.dart';
-import 'package:velocity/screens/completedPage.dart';
+import 'package:velocity/screens/sharedScreens/completedPage.dart';
 
 class FileDetailsPage extends StatefulWidget {
   final List<FileOperationItem> operations;

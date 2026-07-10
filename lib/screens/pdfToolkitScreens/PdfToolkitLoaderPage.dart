@@ -3,7 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:velocity/models/fileOperationModel.dart';
 import 'package:velocity/models/pdfPageModel.dart';
-import 'package:velocity/screens/pdfToolKitConfigPage.dart';
+import 'package:velocity/screens/configScreens/pdfToolKitConfigPage.dart';
 import 'package:velocity/services/PDF%20Toolkit/pdfLoader.dart';
 
 class PdfToolkitLoaderPage extends StatefulWidget {

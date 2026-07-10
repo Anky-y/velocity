@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:velocity/core/helper/util.dart';
 import 'package:velocity/data/format_registry.dart';
 import 'package:velocity/models/fileOperationModel.dart';
-import 'package:velocity/screens/progressPage.dart';
-import 'package:velocity/screens/completedPage.dart';
+import 'package:velocity/screens/sharedScreens/progressPage.dart';
+import 'package:velocity/screens/sharedScreens/completedPage.dart';
 import 'package:velocity/services/compression/compression_manager.dart';
 
 class CompressorConfigPage extends StatefulWidget {

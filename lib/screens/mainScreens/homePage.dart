@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:velocity/data/operation_type_data.dart';
 import 'package:velocity/models/fileOperationModel.dart';
-import 'package:velocity/screens/SettingsPage.dart';
-import 'package:velocity/screens/compressorConfigPage.dart';
-import 'package:velocity/screens/filePickerPage.dart';
-import 'package:velocity/screens/pdfToolkitOptionspage.dart';
-import 'package:velocity/screens/recentFilesPage.dart';
+import 'package:velocity/screens/mainScreens/SettingsPage.dart';
+import 'package:velocity/screens/configScreens/compressorConfigPage.dart';
+import 'package:velocity/screens/sharedScreens/filePickerPage.dart';
+import 'package:velocity/screens/pdfToolkitScreens/pdfToolkitOptionspage.dart';
+import 'package:velocity/screens/mainScreens/recentFilesPage.dart';
 import 'package:velocity/widgets/banner_ad_widget.dart';
 
 class HomePage extends StatelessWidget {
@@ -110,7 +110,9 @@ class HomePage extends StatelessWidget {
                       destination = const PdfTookKitOptions();
                     } else {
                       // Fallback for other items (like Converter)
-                      destination = const FilePickerPage();
+                      destination = const FilePickerPage(allowAnyFile: true,
+                      allowMultiple: true,
+);
                     }
 
                     // 2. Push the determined page onto the navigation stack

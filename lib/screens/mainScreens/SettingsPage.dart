@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:velocity/screens/homePage.dart';
+import 'package:velocity/screens/mainScreens/homePage.dart';
 import 'package:velocity/main.dart';
 
 class SettingsPage extends StatelessWidget {

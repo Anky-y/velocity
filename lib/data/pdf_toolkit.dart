@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart'; // Keeping your Lucide icon scheme
-import 'package:velocity/screens/PdfToolkitLoaderPage.dart';
-import 'package:velocity/screens/filePickerPage.dart';
-import 'package:velocity/screens/placeholderPDFtoolkit.dart'; // Adjust path as needed
+import 'package:velocity/screens/pdfToolkitScreens/PdfToolkitLoaderPage.dart';
+import 'package:velocity/screens/sharedScreens/filePickerPage.dart';
+import 'package:velocity/screens/pdfToolkitScreens/pdfMergerActionPage.dart'; // Adjust path as needed
 
 class PdfToolItem {
   final String name;
@@ -35,7 +35,7 @@ final List<PdfToolItem> pdfTools = [
   ),
   PdfToolItem(
     name: "PDF TOOLKIT",
-    description: "blank",
+    description: "Extract, rotate, delete, or reorder the pages here",
     icon: LucideIcons.fileSpreadsheet200,
     destination: FilePickerPage(
       title: 'Reorder Pages',

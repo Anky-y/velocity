@@ -5,7 +5,7 @@ import 'package:velocity/core/theme/app_colors.dart';
 import 'package:velocity/services/media_store_service.dart';
 import 'package:velocity/services/recent_file_service.dart';
 import 'package:velocity/models/recentFileModel.dart';
-import 'package:velocity/screens/homePage.dart';
+import 'package:velocity/screens/mainScreens/homePage.dart';
 
 class RecentFilesPage extends StatefulWidget {
   const RecentFilesPage({super.key});

@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:typed_data';
+import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
@@ -42,6 +43,7 @@ class ConversionManager {
         filePath: filePath,
         outputPath: outputPath,
         targetExtension: cleanTarget,
+        onProgress: onProgress,
       );
     }
     // 3. ELEGANT TRAFFIC ROUTING:
@@ -52,7 +54,7 @@ class ConversionManager {
         cleanFrom != 'tiff' &&
         cleanTarget != 'tiff') {
       // 🖼️ Pass to your legacy image conversion processor module
-      return executeImageConversion(
+      return ImageProcessingEngine.executeImageConversion(
         filePath: filePath,
         fromExtension: fromExtension,
         targetExtension: cleanTarget,
@@ -64,58 +66,11 @@ class ConversionManager {
         inputPath: filePath,
         outputPath: outputPath,
         targetExtension: targetExtension,
+        onProgress: onProgress,
       );
     }
   }
 
-  // Map specific conversion routines using a "from_to" string key format
-  static Future<File> executeImageConversion({
-    required String filePath,
-    required String fromExtension,
-    required String targetExtension,
-    void Function(double progress)? onProgress, // <-- 1. ADD THIS LINE
-  }) async {
-    final sourceFile = File(filePath);
-    final targetExtClean = targetExtension.toLowerCase();
-
-    if (!await sourceFile.exists()) {
-      throw Exception("Source file not found at: $filePath");
-    }
-
-    // 1. Read the input file bytes
-    onProgress?.call(0.1);
-    //Placeholder function
-    final List<int> fileBytes = await sourceFile.readAsBytes();
-    onProgress?.call(0.3);
-
-    final Uint8List uint8Bytes = Uint8List.fromList(fileBytes);
-
-    // 2. Decode the raw bytes into an in-memory Image object
-    final img.Image? decodedImage = img.decodeImage(uint8Bytes);
-    if (decodedImage == null) {
-      throw Exception("Could not decode image format: $fromExtension");
-    }
-    onProgress?.call(0.6);
-
-    final encodedBytes = ImageConverters.convertImageFormat(
-      decodedImage,
-      targetExtClean,
-    );
-    onProgress?.call(0.8);
-
-    final tempDir = await getTemporaryDirectory();
-    final originalName = p.basenameWithoutExtension(filePath);
-    final newPath = p.join(
-      tempDir.path,
-      "${originalName}_converted.$targetExtClean",
-    );
-
-    final outputFile = File(newPath);
-    await outputFile.writeAsBytes(encodedBytes);
-
-    onProgress?.call(1.0);
-    return outputFile;
-  }
 
   static Future<File> executeVideoAUdioConversion({
     required String inputPath,
@@ -156,9 +111,92 @@ class ConversionManager {
     }
 
     return VideoAudioConverters.convertVideoAudioFormat(
+      inputPath: inputPath,
       outputPath: outputPath,
       command: command,
       onProgress: onProgress,
     );
+  }
+}
+
+
+// Assuming ImageConverters is imported here
+
+class ImageProcessingEngine {
+  
+  // --- 1. The Main Thread Entry Point ---
+  static Future<File> executeImageConversion({
+    required String filePath,
+    required String fromExtension,
+    required String targetExtension,
+    void Function(double progress)? onProgress,
+  }) async {
+    final sourceFile = File(filePath);
+    final targetExtClean = targetExtension.toLowerCase();
+
+    if (!await sourceFile.exists()) {
+      throw Exception("Source file not found at: $filePath");
+    }
+
+    // 1. Read the input file bytes (Async I/O - perfectly safe for the main thread)
+    onProgress?.call(0.1);
+    final List<int> fileBytes = await sourceFile.readAsBytes();
+    onProgress?.call(0.3);
+
+    // 2. Offload the heavy CPU work to the isolate
+    // We pack the raw bytes and the target extension into a map
+    final isolateParams = {
+      'bytes': fileBytes,
+      'targetExtension': targetExtClean,
+    };
+
+    // The UI thread is totally free here! 
+    // compute() sends the bytes to the background and waits for the encoded result.
+    final List<int> encodedBytes = await compute(_processImageInIsolate, isolateParams);
+    
+    // Back on the main thread once the isolate is done
+    onProgress?.call(0.8);
+
+    // 3. Determine temp path (Path provider plugins often fail inside isolates, so do it here)
+    final tempDir = await getTemporaryDirectory();
+    final originalName = p.basenameWithoutExtension(filePath);
+    final newPath = p.join(
+      tempDir.path,
+      "${originalName}_converted.$targetExtClean",
+    );
+
+    // 4. Write to file (Async I/O again)
+    final outputFile = File(newPath);
+    await outputFile.writeAsBytes(encodedBytes);
+
+    onProgress?.call(1.0);
+    return outputFile;
+  }
+
+  // --- 2. The Background Worker (Isolate) ---
+  // This MUST remain static. It does pure data manipulation with zero UI/Plugin dependencies.
+  static Future<List<int>> _processImageInIsolate(Map<String, dynamic> params) async {
+    // Unpack parameters
+    final List<int> bytes = params['bytes'] as List<int>;
+    final String targetExt = params['targetExtension'] as String;
+
+    final Uint8List uint8Bytes = Uint8List.fromList(bytes);
+
+    // Decode the raw bytes into an in-memory Image object
+    final img.Image? decodedImage = img.decodeImage(uint8Bytes);
+    
+    if (decodedImage == null) {
+      throw Exception("Could not decode image format in isolate.");
+    }
+
+    // Run your custom conversion logic
+    // NOTE: ImageConverters.convertImageFormat MUST only use pure Dart (no UI libraries)
+    final encodedBytes = ImageConverters.convertImageFormat(
+      decodedImage,
+      targetExt,
+    );
+
+    // Return the final raw bytes back to the main thread
+    return encodedBytes;
   }
 }

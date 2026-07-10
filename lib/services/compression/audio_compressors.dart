@@ -25,6 +25,7 @@ class AudioCompressors {
         '-y -i "$inputPath" -vn -b:a $abValue -ac $acValue $arFilter "$outputPath"';
 
     return VideoAudioConverters.convertVideoAudioFormat(
+      inputPath: inputPath,
       outputPath: outputPath,
       command: command,
       onProgress: onProgress,
