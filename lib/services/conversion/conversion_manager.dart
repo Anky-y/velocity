@@ -42,6 +42,7 @@ class ConversionManager {
         filePath: filePath,
         outputPath: outputPath,
         targetExtension: cleanTarget,
+        onProgress: onProgress,
       );
     }
     // 3. ELEGANT TRAFFIC ROUTING:
