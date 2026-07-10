@@ -2,7 +2,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
-import 'package:velocity/models/pdfPageModel.dart';
+import 'package:velocity/models/pdf_page_model.dart';
 
 class PdfProcessingEngine {
   

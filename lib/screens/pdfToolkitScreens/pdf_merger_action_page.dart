@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:velocity/models/fileOperationModel.dart';
+import 'package:velocity/models/file_operation_model.dart';
 
 // Example page for Merging
 class PdfMergerActionPage extends StatelessWidget {

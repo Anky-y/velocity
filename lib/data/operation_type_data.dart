@@ -1,5 +1,5 @@
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:velocity/models/fileOperationModel.dart';
+import 'package:velocity/models/file_operation_model.dart';
 
 final operationTypes = [
   OperationType(

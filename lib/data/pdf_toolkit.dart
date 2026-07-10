@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart'; // Keeping your Lucide icon scheme
-import 'package:velocity/screens/pdfToolkitScreens/PdfToolkitLoaderPage.dart';
-import 'package:velocity/screens/sharedScreens/filePickerPage.dart';
-import 'package:velocity/screens/pdfToolkitScreens/pdfMergerActionPage.dart'; // Adjust path as needed
+import 'package:velocity/screens/pdfToolkitScreens/pdf_toolkit_loader_page.dart';
+import 'package:velocity/screens/sharedScreens/file_picker_page.dart';
+import 'package:velocity/screens/pdfToolkitScreens/pdf_merger_action_page.dart'; // Adjust path as needed
 
 class PdfToolItem {
   final String name;

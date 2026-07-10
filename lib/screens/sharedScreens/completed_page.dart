@@ -5,8 +5,8 @@ import 'package:open_filex/open_filex.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:velocity/data/format_registry.dart';
 import 'package:velocity/services/recent_file_service.dart';
-import 'package:velocity/models/fileOperationModel.dart';
-import 'package:velocity/models/recentFileModel.dart';
+import 'package:velocity/models/file_operation_model.dart';
+import 'package:velocity/models/recent_file_model.dart';
 import 'package:velocity/services/media_store_service.dart';
 
 class ConversionCompletedPage extends StatelessWidget {

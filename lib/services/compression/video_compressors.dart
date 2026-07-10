@@ -1,6 +1,5 @@
 import 'dart:io';
-import 'package:flutter/material.dart';
-import 'package:velocity/services/conversion/videoAudio_converters.dart';
+import 'package:velocity/services/conversion/video_audio_converters.dart';
 
 class VideoCompressors {
   static Future<File> compressVideo({
@@ -47,7 +46,6 @@ class VideoCompressors {
     final command =
         '-y -i "$inputPath" $compressionFlags $vfString $abValue "$outputPath"';
 
-    print("COMMANDDDDDDDDDDDDDDD: $command");
 
     return VideoAudioConverters.convertVideoAudioFormat(inputPath: inputPath,
       outputPath: outputPath,

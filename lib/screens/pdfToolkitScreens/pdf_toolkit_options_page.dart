@@ -1,12 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:velocity/data/operation_type_data.dart';
 import 'package:velocity/data/pdf_toolkit.dart';
-import 'package:velocity/models/fileOperationModel.dart';
-import 'package:velocity/screens/mainScreens/SettingsPage.dart';
-import 'package:velocity/screens/configScreens/compressorConfigPage.dart';
-import 'package:velocity/screens/sharedScreens/filePickerPage.dart';
-import 'package:velocity/screens/mainScreens/recentFilesPage.dart';
-import 'package:velocity/widgets/banner_ad_widget.dart';
 
 class PdfTookKitOptions extends StatelessWidget {
   const PdfTookKitOptions({super.key});

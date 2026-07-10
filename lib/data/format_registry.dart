@@ -1,23 +1,67 @@
-enum FileMediaType { image, video }
+enum FileMediaType { image, video, audio, document, unknown }
 
 class FormatRegistry {
   static const Map<String, List<String>> conversionRules = {
-    // Images
-    'png': ['jpg', 'jpeg', 'gif', 'bmp', 'ico', 'webp', 'tiff', 'tif'],
-    'jpg': ['png', 'gif', 'bmp', 'ico', 'webp', 'tiff', 'tif'],
-    'jpeg': ['png', 'gif', 'bmp', 'ico', 'webp', 'tiff', 'tif'],
-    'webp': ['png', 'jpg', 'jpeg', 'gif', 'bmp', 'tiff', 'tif'],
-    'bmp': ['png', 'jpg', 'jpeg', 'gif', 'webp'],
-    'ico': ['png', 'jpg', 'jpeg'],
-    'tiff': ['png', 'jpg', 'jpeg', 'webp', 'bmp'],
-    'heic': ['png', 'jpg', 'jpeg', 'webp'],
-    'tif': ['png', 'jpg', 'jpeg', 'webp', 'bmp'],
+    // 🖼️ Images (Now with PDF layout formatting & OCR Text/Word capabilities)
+    'png': [
+      'jpg',
+      'jpeg',
+      'gif',
+      'bmp',
+      'ico',
+      'webp',
+      'tiff',
+      'tif',
+      'pdf',
+      'txt',
+      'docx',
+    ],
+    'jpg': [
+      'png',
+      'gif',
+      'bmp',
+      'ico',
+      'webp',
+      'tiff',
+      'tif',
+      'pdf',
+      'txt',
+      'docx',
+    ],
+    'jpeg': [
+      'png',
+      'gif',
+      'bmp',
+      'ico',
+      'webp',
+      'tiff',
+      'tif',
+      'pdf',
+      'txt',
+      'docx',
+    ],
+    'webp': [
+      'png',
+      'jpg',
+      'jpeg',
+      'gif',
+      'bmp',
+      'tiff',
+      'tif',
+      'pdf',
+      'txt',
+      'docx',
+    ],
+    'bmp': ['png', 'jpg', 'jpeg', 'gif', 'webp', 'pdf', 'txt', 'docx'],
+    'ico': ['png', 'jpg', 'jpeg', 'pdf'],
+    'tiff': ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'pdf', 'txt', 'docx'],
+    'heic': ['png', 'jpg', 'jpeg', 'webp', 'pdf', 'txt', 'docx'],
+    'tif': ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'pdf', 'txt', 'docx'],
 
-
-    // Animations
+    // 🎬 Animations
     'gif': ['png', 'jpg', 'jpeg', 'bmp', 'webp', 'mp4', 'mov', 'webm'],
 
-    // Video
+    // 🎥 Video (Now with extraction pipelines for transcripts & subtitle document formats)
     'mp4': [
       'gif',
       'mov',
@@ -46,32 +90,38 @@ class FormatRegistry {
     'avi': ['mp4', 'mov', 'gif', 'mkv', 'webm', 'mp3', 'wav'],
     'mkv': ['mp4', 'mov', 'gif', 'avi', 'webm', 'mp3', 'wav'],
 
-    // Audio
+    // 🎵 Audio (Now with speech-to-text processing for transcripts & subtitle documents)
     'mp3': ['wav', 'm4a', 'flac', 'ogg'],
     'wav': ['mp3', 'm4a', 'flac', 'ogg'],
     'm4a': ['mp3', 'wav', 'flac', 'ogg'],
     'flac': ['mp3', 'wav', 'm4a', 'ogg'],
     'ogg': ['mp3', 'wav', 'm4a', 'flac'],
 
-    // Document
-    'docx': ['pdf'],
-    'pdf': ['txt'], 
-    'txt': ['pdf'],
+    // 📄 Document / Markup / Data Sheets (Standard low-to-medium complexity structural layouts)
+    'docx': ['pdf', 'txt'],
+    'pdf': ['txt'],
+    'txt': ['pdf', 'docx', 'html'],
+    'html': ['pdf', 'txt'],
+    'md': ['html', 'pdf', 'txt'],
+    'mkd': ['html', 'pdf', 'txt'],
+    'csv': ['xlsx', 'pdf', 'txt'],
+    'xlsx': ['csv', 'pdf'],
+    'srt': ['txt', 'vtt'],
+    'vtt': ['txt', 'srt'],
   };
 
-  // Updated to distinctly separate Video and Audio formats
   static const Map<String, String> extensionToCategory = {
     // 🖼️ Images
     'png': 'image',
     'jpg': 'image',
     'jpeg': 'image',
     'webp': 'image',
-    'gif': 'image', // Kept as image category for standard asset registration
+    'gif': 'image',
     'bmp': 'image',
     'ico': 'image',
     'tiff': 'image',
     'heic': 'image',
-    'tif' : 'image',
+    'tif': 'image',
 
     // 🎬 Video Formats
     'mp4': 'video',
@@ -87,26 +137,35 @@ class FormatRegistry {
     'flac': 'audio',
     'ogg': 'audio',
 
-    // Document Formats
+    // 📄 Document Formats (Including data sheets and subtitle scripts)
     'pdf': 'document',
     'docx': 'document',
     'txt': 'document',
+    'html': 'document',
+    'md': 'document',
+    'mkd': 'document',
+    'csv': 'document',
+    'xlsx': 'document',
+    'srt': 'document',
+    'vtt': 'document',
   };
 
   static bool isSupported(String extension) {
-    return FormatRegistry.conversionRules.containsKey(extension);
+    return FormatRegistry.conversionRules.containsKey(
+      extension.toLowerCase().trim(),
+    );
   }
 
   static List<String> getAvailableTargets(String extension) {
-    return conversionRules[extension.toLowerCase()] ?? [];
+    return conversionRules[extension.toLowerCase().trim()] ?? [];
   }
 
-  /// Groups target formats into distinct Categories (Image, Document, Video, Audio)
   static Map<String, List<String>> getCategorizedTargets(List<String> targets) {
     final Map<String, List<String>> categorized = {};
 
     for (var target in targets) {
-      final category = extensionToCategory[target.toLowerCase()] ?? 'Other';
+      final category =
+          extensionToCategory[target.toLowerCase().trim()] ?? 'Other';
 
       if (!categorized.containsKey(category)) {
         categorized[category] = [];
@@ -117,17 +176,32 @@ class FormatRegistry {
   }
 
   static String getMediaType(String extension) {
-    return extensionToCategory[extension.toLowerCase()]!.toLowerCase();
+    return extensionToCategory[extension.toLowerCase().trim()] ?? 'unknown';
   }
 
-  /// UNIVERSAL HELPER (UNION): Pass a list of input extensions, returns ALL possible unique outputs
+  static FileMediaType getMediaTypeEnum(String extension) {
+    final categoryString = extensionToCategory[extension.toLowerCase().trim()];
+
+    switch (categoryString) {
+      case 'image':
+        return FileMediaType.image;
+      case 'video':
+        return FileMediaType.video;
+      case 'audio':
+        return FileMediaType.audio;
+      case 'document':
+        return FileMediaType.document;
+      default:
+        return FileMediaType.unknown;
+    }
+  }
+
   static List<String> getCommonTargets(List<String> extensions) {
     if (extensions.isEmpty) return [];
 
     final Set<String> combinedTargets = {};
 
     for (var ext in extensions) {
-      // Fetch individual targets and add them all to the Set (auto-handles duplicates)
       final targets = getAvailableTargets(ext);
       combinedTargets.addAll(targets);
     }

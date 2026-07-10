@@ -1,6 +1,6 @@
 
 import 'package:pdfx/pdfx.dart';
-import 'package:velocity/models/pdfPageModel.dart';
+import 'package:velocity/models/pdf_page_model.dart';
 
 class PdfLoaderService {
   Future<List<PdfPageModel>> load(String pdfPath) async {

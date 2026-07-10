@@ -7,7 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:velocity/data/format_registry.dart';
 import 'package:velocity/services/conversion/document_converters.dart';
 import 'image_converters.dart';
-import 'videoAudio_converters.dart'; // 🚀 Added import for the new video converter worker
+import 'video_audio_converters.dart'; // 🚀 Added import for the new video converter worker
 import 'dart:async';
 
 class ConversionManager {

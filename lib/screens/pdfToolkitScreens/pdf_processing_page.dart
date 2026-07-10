@@ -1,8 +1,7 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:velocity/models/pdfPageModel.dart';
-import 'package:velocity/screens/pdfToolkitScreens/pdfCompletedPage.dart';
-import 'package:velocity/services/PDF%20Toolkit/pdfProcessingEngine.dart';
+import 'package:velocity/models/pdf_page_model.dart';
+import 'package:velocity/screens/pdfToolkitScreens/pdf_completed_page.dart';
+import 'package:velocity/services/PDF%20Toolkit/pdf_processing_engine.dart';
 
 class PdfProcessingPage extends StatefulWidget {
   final List<PdfPageModel> pages;
@@ -19,8 +18,6 @@ class PdfProcessingPage extends StatefulWidget {
 }
 class _PdfProcessingPageState extends State<PdfProcessingPage> with SingleTickerProviderStateMixin {
   late AnimationController _animationController;
-  bool _isProcessingComplete = false;
-
   @override
   void initState() {
     super.initState();
@@ -52,7 +49,6 @@ class _PdfProcessingPageState extends State<PdfProcessingPage> with SingleTicker
       );
 
       // Heavy lifting is done! Rapidly snap the progress bar to 100% smoothly
-      _isProcessingComplete = true;
       await _animationController.animateTo(1.0, duration: const Duration(milliseconds: 300));
 
       if (!mounted) return;

@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:velocity/services/conversion/videoAudio_converters.dart';
+import 'package:velocity/services/conversion/video_audio_converters.dart';
 
 class AudioCompressors {
   static Future<File> compressAudio({

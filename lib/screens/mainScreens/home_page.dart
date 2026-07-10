@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:velocity/data/operation_type_data.dart';
-import 'package:velocity/models/fileOperationModel.dart';
-import 'package:velocity/screens/mainScreens/SettingsPage.dart';
-import 'package:velocity/screens/configScreens/compressorConfigPage.dart';
-import 'package:velocity/screens/sharedScreens/filePickerPage.dart';
-import 'package:velocity/screens/pdfToolkitScreens/pdfToolkitOptionspage.dart';
-import 'package:velocity/screens/mainScreens/recentFilesPage.dart';
+import 'package:velocity/models/file_operation_model.dart';
+import 'package:velocity/screens/mainScreens/settings_page.dart';
+import 'package:velocity/screens/configScreens/compressor_config_page.dart';
+import 'package:velocity/screens/sharedScreens/file_picker_page.dart';
+import 'package:velocity/screens/pdfToolkitScreens/pdf_toolkit_options_page.dart';
+import 'package:velocity/screens/mainScreens/recent_files_page.dart';
 import 'package:velocity/widgets/banner_ad_widget.dart';
 
 class HomePage extends StatelessWidget {

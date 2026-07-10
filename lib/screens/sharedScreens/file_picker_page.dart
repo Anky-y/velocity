@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:dotted_border/dotted_border.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:velocity/models/fileOperationModel.dart';
-import 'package:velocity/screens/configScreens/conversionConfigPage.dart';
-import 'package:velocity/screens/mainScreens/homePage.dart';
+import 'package:velocity/models/file_operation_model.dart';
+import 'package:velocity/screens/configScreens/conversion_config_page.dart';
+import 'package:velocity/screens/mainScreens/home_page.dart';
 import 'package:velocity/data/format_registry.dart';
 
 class FilePickerPage extends StatefulWidget {
@@ -11,8 +11,8 @@ class FilePickerPage extends StatefulWidget {
   final String subtitle;
   final Widget Function(List<FileOperationItem> operations)? onFilesPicked;
   final bool allowAnyFile;
-  final bool allowMultiple; 
-  final List<String>? allowedExtensions; 
+  final bool allowMultiple;
+  final List<String>? allowedExtensions;
 
   const FilePickerPage({
     super.key,
@@ -80,7 +80,8 @@ class _FilePickerPageState extends State<FilePickerPage> {
                         try {
                           List<PlatformFile>? pickedFiles;
 
-                          final filterType = widget.allowedExtensions != null &&
+                          final filterType =
+                              widget.allowedExtensions != null &&
                                   widget.allowedExtensions!.isNotEmpty
                               ? FileType.custom
                               : FileType.any;
@@ -96,17 +97,22 @@ class _FilePickerPageState extends State<FilePickerPage> {
                               type: filterType,
                               allowedExtensions: widget.allowedExtensions,
                             );
-                            pickedFiles = singleFile != null ? [singleFile] : null;
+                            pickedFiles = singleFile != null
+                                ? [singleFile]
+                                : null;
                           }
 
                           if (pickedFiles != null && pickedFiles.isNotEmpty) {
                             final operations = <FileOperationItem>[];
                             for (final file in pickedFiles) {
-                              final extension = (file.extension ?? "").toLowerCase();
+                              final extension = (file.extension ?? "")
+                                  .toLowerCase();
 
                               if (!widget.allowAnyFile) {
                                 final supportedTargets =
-                                    FormatRegistry.getAvailableTargets(extension);
+                                    FormatRegistry.getAvailableTargets(
+                                      extension,
+                                    );
                                 if (supportedTargets.isEmpty) {
                                   continue;
                                 }
@@ -126,7 +132,9 @@ class _FilePickerPageState extends State<FilePickerPage> {
                               if (context.mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   const SnackBar(
-                                    content: Text('No supported files were selected.'),
+                                    content: Text(
+                                      'No supported files were selected.',
+                                    ),
                                   ),
                                 );
                               }
@@ -134,10 +142,10 @@ class _FilePickerPageState extends State<FilePickerPage> {
                             }
 
                             if (context.mounted) {
-                              // Turn off loading right before pushing so it doesn't linger 
+                              // Turn off loading right before pushing so it doesn't linger
                               // if the user pops back to this screen later.
                               _setLoading(false);
-                              
+
                               Navigator.push(
                                 context,
                                 MaterialPageRoute(
@@ -192,12 +200,16 @@ class _FilePickerPageState extends State<FilePickerPage> {
                                   const SizedBox(height: 20),
                                   Text(
                                     'Tap to browse',
-                                    style: Theme.of(context).textTheme.titleLarge,
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.titleLarge,
                                   ),
                                   const SizedBox(height: 6),
                                   Text(
                                     'or drag and drop files here',
-                                    style: Theme.of(context).textTheme.bodyMedium,
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.bodyMedium,
                                   ),
                                   const SizedBox(height: 24),
                                   Container(
@@ -206,7 +218,9 @@ class _FilePickerPageState extends State<FilePickerPage> {
                                       vertical: 6,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: Colors.white.withValues(alpha: 0.15),
+                                      color: Colors.white.withValues(
+                                        alpha: 0.15,
+                                      ),
                                       borderRadius: BorderRadius.circular(20),
                                     ),
                                     child: Row(
@@ -215,12 +229,16 @@ class _FilePickerPageState extends State<FilePickerPage> {
                                         Icon(
                                           Icons.layers_outlined,
                                           size: 14,
-                                          color: Theme.of(context).colorScheme.primary,
+                                          color: Theme.of(
+                                            context,
+                                          ).colorScheme.primary,
                                         ),
                                         const SizedBox(width: 6),
                                         Text(
                                           'Multiple files supported',
-                                          style: Theme.of(context).textTheme.bodySmall,
+                                          style: Theme.of(
+                                            context,
+                                          ).textTheme.bodySmall,
                                         ),
                                       ],
                                     ),
@@ -237,14 +255,14 @@ class _FilePickerPageState extends State<FilePickerPage> {
               ],
             ),
           ),
-          
+
           // 3. THE LOADING OVERLAY
           if (_isLoading)
             Container(
-              color: Colors.black.withOpacity(0.4), // Darkens the background slightly
-              child: const Center(
-                child: CircularProgressIndicator(),
-              ),
+              color: Colors.black.withValues(
+                alpha: .4,
+              ), // Darkens the background slightly
+              child: const Center(child: CircularProgressIndicator()),
             ),
         ],
       ),

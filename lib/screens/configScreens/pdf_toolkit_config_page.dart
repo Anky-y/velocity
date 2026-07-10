@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
-import 'package:velocity/models/pdfPageModel.dart';
-import 'package:velocity/screens/pdfToolkitScreens/pdfProcessingPage.dart';
+import 'package:velocity/models/pdf_page_model.dart';
+import 'package:velocity/screens/pdfToolkitScreens/pdf_processing_page.dart';
 
 class PdfEditorPage extends StatefulWidget {
   final List<PdfPageModel> pages;
@@ -88,7 +88,7 @@ class _PdfEditorPageState extends State<PdfEditorPage> {
   }
 
   void _toggleExtraction(String id) {
-    print("TOGGLING EXTRACTION FOR ${id}");
+    print("TOGGLING EXTRACTION FOR $id");
     if (_deletedPageIds.contains(id)) return;
     setState(() {
       if (_extractedPageIds.contains(id)) {
@@ -325,7 +325,7 @@ class _PdfEditorPageState extends State<PdfEditorPage> {
                     _stopScrollTimer();
                   });
                 },
-                onDraggableCanceled: (_, __) {
+                onDraggableCanceled: (_, _) {
                   setState(() {
                     _draggingPageIds.clear();
                     _stopScrollTimer();
@@ -393,7 +393,7 @@ class _PdfEditorPageState extends State<PdfEditorPage> {
         shape: BoxShape.circle,
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.12),
+            color: Colors.black.withValues(alpha: .12),
             blurRadius: 4,
             offset: const Offset(0, 2),
           ),
@@ -501,10 +501,10 @@ class _PdfEditorPageState extends State<PdfEditorPage> {
       borderColor = Theme.of(context).colorScheme.primary;
       cardBackgroundColor = Theme.of(
         context,
-      ).colorScheme.primaryContainer.withOpacity(0.4);
+      ).colorScheme.primaryContainer.withValues(alpha: .4);
       thumbnailOverlayColor = Theme.of(
         context,
-      ).colorScheme.primary.withOpacity(0.12);
+      ).colorScheme.primary.withValues(alpha: .12);
     } else if (isDeleted) {
       borderColor = Colors.grey.withValues(alpha: 0.3);
     }
@@ -533,7 +533,7 @@ class _PdfEditorPageState extends State<PdfEditorPage> {
               children: [
                 Expanded(
                   child: Container(
-                    color: Colors.black12.withOpacity(0.05),
+                    color: Colors.black12.withValues(alpha: .05),
                     padding: const EdgeInsets.all(12),
                     child: Center(
                       child: RotatedBox(
@@ -764,7 +764,7 @@ class _PdfEditorPageState extends State<PdfEditorPage> {
   Future<void> _finalize() async {
     final snapshot = _pages.map((page) {
       final id = page.originalIndex.toString();
-      print("THE PAGE ID ISSSSS ${id}");
+      print("THE PAGE ID ISSSSS $id");
       return PdfPageModel(
         sourcePdfPath: page.sourcePdfPath,
         originalIndex: page.originalIndex,

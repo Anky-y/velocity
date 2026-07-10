@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:velocity/models/fileOperationModel.dart';
+import 'package:velocity/models/file_operation_model.dart';
 import 'package:path/path.dart' as p;
 
 class ConversionProgressPage extends StatefulWidget {

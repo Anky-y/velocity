@@ -1,10 +1,7 @@
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
-import 'package:velocity/models/fileOperationModel.dart';
-import 'package:velocity/models/pdfPageModel.dart';
-import 'package:velocity/screens/configScreens/pdfToolKitConfigPage.dart';
-import 'package:velocity/services/PDF%20Toolkit/pdfLoader.dart';
+import 'package:velocity/models/file_operation_model.dart';
+import 'package:velocity/screens/configScreens/pdf_toolkit_config_page.dart';
+import 'package:velocity/services/PDF%20Toolkit/pdf_loader.dart';
 
 class PdfToolkitLoaderPage extends StatefulWidget {
   final List<FileOperationItem> operations;
