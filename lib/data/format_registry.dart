@@ -55,6 +55,8 @@ class FormatRegistry {
 
     // Document
     'docx': ['pdf'],
+    'pdf': ['txt'], 
+    'txt': ['pdf'],
   };
 
   // Updated to distinctly separate Video and Audio formats
