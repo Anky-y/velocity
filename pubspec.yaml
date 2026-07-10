@@ -43,7 +43,7 @@ flutter:
   assets:
     - assets/fonts/
     - assets/converter/
-
+    - assets/fonts/Roboto/Roboto-VariableFont_wdth,wght.ttf
   fonts:
     - family: InterVariable
       fonts:
