@@ -3,14 +3,16 @@ enum FileMediaType { image, video }
 class FormatRegistry {
   static const Map<String, List<String>> conversionRules = {
     // Images
-    'png': ['jpg', 'jpeg', 'gif', 'bmp', 'ico', 'webp', 'tiff'],
-    'jpg': ['png', 'gif', 'bmp', 'ico', 'webp', 'tiff'],
-    'jpeg': ['png', 'gif', 'bmp', 'ico', 'webp', 'tiff'],
-    'webp': ['png', 'jpg', 'jpeg', 'gif', 'bmp', 'tiff'],
+    'png': ['jpg', 'jpeg', 'gif', 'bmp', 'ico', 'webp', 'tiff', 'tif'],
+    'jpg': ['png', 'gif', 'bmp', 'ico', 'webp', 'tiff', 'tif'],
+    'jpeg': ['png', 'gif', 'bmp', 'ico', 'webp', 'tiff', 'tif'],
+    'webp': ['png', 'jpg', 'jpeg', 'gif', 'bmp', 'tiff', 'tif'],
     'bmp': ['png', 'jpg', 'jpeg', 'gif', 'webp'],
     'ico': ['png', 'jpg', 'jpeg'],
     'tiff': ['png', 'jpg', 'jpeg', 'webp', 'bmp'],
     'heic': ['png', 'jpg', 'jpeg', 'webp'],
+    'tif': ['png', 'jpg', 'jpeg', 'webp', 'bmp'],
+
 
     // Animations
     'gif': ['png', 'jpg', 'jpeg', 'bmp', 'webp', 'mp4', 'mov', 'webm'],
@@ -67,6 +69,7 @@ class FormatRegistry {
     'ico': 'image',
     'tiff': 'image',
     'heic': 'image',
+    'tif' : 'image',
 
     // 🎬 Video Formats
     'mp4': 'video',
