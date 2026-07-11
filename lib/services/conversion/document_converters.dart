@@ -5,6 +5,7 @@ import 'package:archive/archive.dart';
 import 'package:flutter/material.dart' show Size, Rect, debugPrint;
 import 'package:flutter/services.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
+import 'package:excel_plus/excel_plus.dart' as pkg_excel;
 import 'package:syncfusion_flutter_pdf/pdf.dart' as sf_pdf;
 import 'package:markdown/markdown.dart' as md;
 import 'package:path/path.dart' as p;
@@ -12,8 +13,8 @@ import 'package:velocity/data/format_registry.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:flutter_native_html_to_pdf/flutter_native_html_to_pdf.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
-import 'package:syncfusion_flutter_xlsio/xlsio.dart';
-import 'package:excel/excel.dart' as pkg_excel;
+import 'package:syncfusion_flutter_xlsio/xlsio.dart' as xlsio;
+
 class DocumentConverters {
   static WebViewController? _activeController;
 
@@ -351,8 +352,8 @@ class DocumentConverters {
       onProgress?.call(0.3);
 
       // 2. Initialize the Syncfusion Native Dart Workbook Architecture
-      final Workbook workbook = Workbook();
-      final Worksheet sheet = workbook.worksheets[0];
+      final xlsio.Workbook workbook = xlsio.Workbook();
+      final xlsio.Worksheet sheet = workbook.worksheets[0];
 
       // 3. Sequentially populate multi-dimensional grid structures
       int totalLines = lines.length;
@@ -1392,7 +1393,7 @@ class DocumentConverters {
   }
 
   /// 📊 Core Pipeline: Excel Workbook Grid System ➔ Flattened CSV Sheet (.csv)
-  static Future<File> _executeXlsxToCsv(
+static Future<File> _executeXlsxToCsv(
     String inputPath,
     String outputPath,
     void Function(double progress)? onProgress,
@@ -1404,6 +1405,7 @@ class DocumentConverters {
       onProgress?.call(0.1);
 
       final File excelFile = File(inputPath);
+
       if (!await excelFile.exists()) {
         throw Exception(
           "Target system cannot locate source Excel asset database.",
@@ -1411,13 +1413,15 @@ class DocumentConverters {
       }
 
       final List<int> fileBytes = await excelFile.readAsBytes();
+
       onProgress?.call(0.3);
 
-      // Decode the binary spreadsheet file using the reader package
-      final pkg_excel.Excel excel = pkg_excel.Excel.decodeBytes(fileBytes);
+      final pkg_excel.Excel excel = await pkg_excel.Excel.decodeBytesAsync(
+        fileBytes,
+      );
+
       onProgress?.call(0.5);
 
-      // Fall back to the first available active tab if the default target sheet isn't found
       final String targetSheetName = excel.tables.keys.first;
       final pkg_excel.Sheet? sheetTable = excel.tables[targetSheetName];
 
@@ -1430,56 +1434,50 @@ class DocumentConverters {
       final StringBuffer csvBuffer = StringBuffer();
       final int totalRowsCount = sheetTable.maxRows;
 
-      // Iterate through the grid matrix row-by-row
       for (int rowIndex = 0; rowIndex < totalRowsCount; rowIndex++) {
         final List<pkg_excel.Data?> rowData = sheetTable.rows[rowIndex];
         final List<String> rowCellsBuffer = [];
 
-        for (pkg_excel.Data? cell in rowData) {
-          // Extract the raw value string from the cell cell mapping
+        for (final cell in rowData) {
           String cellValue = cell?.value?.toString() ?? "";
 
-          // Apply RFC 4180 structural escaping rules for data isolation
           if (cellValue.contains(',') ||
               cellValue.contains('"') ||
               cellValue.contains('\n') ||
               cellValue.contains('\r')) {
-            cellValue = cellValue.replaceAll(
-              '"',
-              '""',
-            ); // Escape inner double quotes
-            cellValue = '"$cellValue"'; // Wrap entire item string
+            cellValue = cellValue.replaceAll('"', '""');
+            cellValue = '"$cellValue"';
           }
+
           rowCellsBuffer.add(cellValue);
         }
 
-        // Join values with comma delimiters and save to the buffer line
         csvBuffer.writeln(rowCellsBuffer.join(','));
 
-        // Throttle progress updates to smooth out performance
         if (rowIndex % 20 == 0 || rowIndex == totalRowsCount - 1) {
-          double scaleFactor = 0.5 + (0.5 * (rowIndex / totalRowsCount));
-          onProgress?.call(scaleFactor);
+          onProgress?.call(0.5 + (0.5 * ((rowIndex + 1) / totalRowsCount)));
         }
       }
 
       final File outputFile = File(outputPath);
+
       await outputFile.writeAsString(
         "${csvBuffer.toString().trim()}\n",
         flush: true,
       );
 
       onProgress?.call(1.0);
+
       print(
         "🎉 [XLSX TO CSV] Spreadsheet coordinates successfully flattened to plain data rows.",
       );
+
       return outputFile;
     } catch (e, stacktrace) {
       print("🚨 [XLSX TO CSV CRASH] $e\n$stacktrace");
       rethrow;
     }
   }
-
   /// 📊 Core Pipeline: Excel Workbook Grid System ➔ Document PDF Pages (.pdf)
   static Future<File> _executeXlsxToPdf(
     String inputPath,
