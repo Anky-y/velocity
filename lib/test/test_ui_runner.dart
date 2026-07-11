@@ -1,379 +1,335 @@
-import 'dart:io';
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
-import 'package:velocity/data/format_registry.dart';
-import 'package:velocity/services/conversion/conversion_manager.dart';
-import 'package:image/image.dart' as img;
-import 'package:ffmpeg_kit_flutter_new/ffmpeg_kit.dart';
-import 'package:ffmpeg_kit_flutter_new/return_code.dart';
+// import 'dart:io';
+// import 'dart:convert';
+// import 'dart:typed_data';
+// import 'package:flutter/material.dart';
+// import 'package:flutter/services.dart';
+// import 'package:path/path.dart' as p;
+// import 'package:path_provider/path_provider.dart';
+// import 'package:image/image.dart' as img;
+// import 'package:ffmpeg_kit_flutter_new/ffmpeg_kit.dart';
+// import 'package:ffmpeg_kit_flutter_new/return_code.dart';
 
-class TestUiRunnerApp extends StatefulWidget {
-  const TestUiRunnerApp({super.key});
+// import 'package:velocity/data/format_registry.dart';
+// import 'package:velocity/services/conversion/conversion_manager.dart';
+// import 'package:velocity/services/compression/compression_manager.dart'; // Ensure path matches
 
-  @override
-  State<TestUiRunnerApp> createState() => _TestUiRunnerAppState();
-}
+// import 'package:syncfusion_flutter_pdf/pdf.dart' as sf_pdf;
+// import 'package:excel/excel.dart' as pkg_excel;
+// import 'package:archive/archive.dart';
 
-class _TestUiRunnerAppState extends State<TestUiRunnerApp> {
-  final List<String> _logs = [];
-  bool _isRunning = false;
-  String _outputPathMessage = '';
+// class TestUiRunnerApp extends StatefulWidget {
+//   const TestUiRunnerApp({super.key});
 
-  void _runMatrixAnalytics() async {
-    setState(() {
-      _isRunning = true;
-      _logs.clear();
-      _outputPathMessage = '';
-      _logs.add('🚀 Initializing Public Media Hardware Matrix...');
-    });
+//   @override
+//   State<TestUiRunnerApp> createState() => _TestUiRunnerAppState();
+// }
 
-    // 1. Determine public folder destination path
-    Directory? publicDir;
-    if (Platform.isAndroid) {
-      publicDir = Directory('/storage/emulated/0/Documents');
-    } else {
-      publicDir = await getApplicationDocumentsDirectory();
-    }
+// class _TestUiRunnerAppState extends State<TestUiRunnerApp> {
+//   final List<String> _logs = [];
+//   bool _isRunning = false;
+//   String _outputPathMessage = '';
 
-    if (!publicDir.existsSync()) {
-      publicDir = await getExternalStorageDirectory();
-    }
+//   void _runMatrixAnalytics() async {
+//     setState(() {
+//       _isRunning = true;
+//       _logs.clear();
+//       _outputPathMessage = '';
+//       _logs.add('🚀 Initializing Public Media Hardware Matrix...');
+//     });
 
-    final testFolder = Directory(p.join(publicDir!.path, 'Velocity_Outputs'));
-    if (!testFolder.existsSync()) {
-      testFolder.createSync(recursive: true);
-    }
+//     // 1. Determine public folder destination path
+//     Directory? publicDir;
+//     if (Platform.isAndroid) {
+//       publicDir = Directory('/storage/emulated/0/Documents');
+//     } else {
+//       publicDir = await getApplicationDocumentsDirectory();
+//     }
 
-    setState(() {
-      _outputPathMessage = '📁 Output Directory:\n${testFolder.path}';
-    });
+//     if (!publicDir.existsSync()) publicDir = await getExternalStorageDirectory();
 
-    // 2. Generate standard base memory layout for raw image generation
-    final dummyImg = img.Image(width: 128, height: 128);
-    img.fill(dummyImg, color: img.ColorRgb8(33, 150, 243));
-    img.drawLine(
-      dummyImg,
-      x1: 0,
-      y1: 0,
-      x2: 128,
-      y2: 128,
-      color: img.ColorRgb8(255, 235, 59),
-      thickness: 2,
-    );
-    img.drawLine(
-      dummyImg,
-      x1: 0,
-      y1: 128,
-      x2: 128,
-      y2: 0,
-      color: img.ColorRgb8(255, 235, 59),
-      thickness: 2,
-    );
+//     final testFolder = Directory(p.join(publicDir!.path, 'Velocity_Outputs'));
+//     if (!testFolder.existsSync()) testFolder.createSync(recursive: true);
 
-    for (String sourceExt in FormatRegistry.conversionRules.keys) {
-      final cleanSrc = sourceExt.toLowerCase().trim();
-      final category = FormatRegistry.extensionToCategory[cleanSrc] ?? 'Image';
+//     setState(() {
+//       _outputPathMessage = '📁 Output Directory:\n${testFolder.path}';
+//     });
 
-      final sourcePath = p.join(
-        testFolder.path,
-        '00_SOURCE_ORIGINAL.$cleanSrc',
-      );
-      final sourceFile = File(sourcePath);
+//     for (String sourceExt in FormatRegistry.conversionRules.keys) {
+//       final cleanSrc = sourceExt.toLowerCase().trim();
+//       final category = FormatRegistry.extensionToCategory[cleanSrc] ?? 'Image';
+//       final sourcePath = p.join(testFolder.path, '00_SOURCE_ORIGINAL.$cleanSrc');
+//       final sourceFile = File(sourcePath);
 
-      setState(() {
-        _logs.add(
-          '📦 Creating baseline asset for format: ${sourceExt.toUpperCase()}...',
-        );
-      });
+//       setState(() {
+//         _logs.add('\n📦 SYNCING BASE ASSET: ${sourceExt.toUpperCase()}...');
+//       });
 
-      // --- GENERATE RAW SOURCE ASSETS ---
-      if (category == 'Image') {
-        Uint8List sourceBytes;
-        switch (cleanSrc) {
-          case 'png':
-            sourceBytes = Uint8List.fromList(img.PngEncoder().encode(dummyImg));
-            break;
-          case 'gif':
-            sourceBytes = Uint8List.fromList(img.GifEncoder().encode(dummyImg));
-            break;
-          case 'bmp':
-            sourceBytes = Uint8List.fromList(img.BmpEncoder().encode(dummyImg));
-            break;
-          case 'ico':
-            sourceBytes = Uint8List.fromList(img.encodeIco(dummyImg));
-            break;
-          default:
-            sourceBytes = Uint8List.fromList(
-              img.JpegEncoder().encode(dummyImg),
-            );
-        }
-        await sourceFile.writeAsBytes(sourceBytes);
-      } else if (category == 'Audio') {
-        final genCommand =
-            '-f lavfi -i sine=duration=1:frequency=440 "$sourcePath" -y';
-        final session = await FFmpegKit.execute(genCommand);
-        final returnCode = await session.getReturnCode();
-        if (!ReturnCode.isSuccess(returnCode)) {
-          setState(
-            () =>
-                _logs.add('⚠️ Failed synthesizing frame asset for: $sourceExt'),
-          );
-          continue;
-        }
-      } else if (category == 'Video') {
-        String videoCodec = 'libx264';
-        String audioCodec = 'aac';
+//       // =========================================================
+//       // GENERATE VALID ASSET DATA
+//       // =========================================================
+//       if (category == 'Image') {
+//         final dummyImg = img.Image(width: 128, height: 128);
+//         img.fill(dummyImg, color: img.ColorRgb8(33, 150, 243));
+//         Uint8List sourceBytes;
+//         if (cleanSrc == 'png') sourceBytes = Uint8List.fromList(img.PngEncoder().encode(dummyImg));
+//         else if (cleanSrc == 'gif') sourceBytes = Uint8List.fromList(img.GifEncoder().encode(dummyImg));
+//         else if (cleanSrc == 'bmp') sourceBytes = Uint8List.fromList(img.BmpEncoder().encode(dummyImg));
+//         else if (cleanSrc == 'ico') sourceBytes = Uint8List.fromList(img.encodeIco(dummyImg));
+//         else sourceBytes = Uint8List.fromList(img.JpegEncoder().encode(dummyImg));
+//         await sourceFile.writeAsBytes(sourceBytes);
+//       } 
+//       else if (category == 'Audio') {
+//         final genCommand = '-f lavfi -i sine=duration=1:frequency=440 "$sourcePath" -y';
+//         await FFmpegKit.execute(genCommand);
+//       } 
+//       else if (category == 'Video') {
+//         String vCodec = cleanSrc == 'webm' ? 'libvpx' : 'libx264';
+//         String aCodec = cleanSrc == 'webm' ? 'libvorbis' : 'aac';
+//         final genCommand = '-f lavfi -i testsrc=duration=1:size=160x120:rate=10 -f lavfi -i sine=duration=1:frequency=440 -c:v $vCodec -pix_fmt yuv420p -c:a $aCodec -shortest "$sourcePath" -y';
+//         await FFmpegKit.execute(genCommand);
+//       } 
+//       else if (category == 'document') {
+//         if (cleanSrc == 'txt') await sourceFile.writeAsString("Velocity Matrix Test Data.");
+//         else if (cleanSrc == 'html') await sourceFile.writeAsString("<html><body><p>Velocity Output</p></body></html>");
+//         else if (cleanSrc == 'md' || cleanSrc == 'mkd') await sourceFile.writeAsString("# Velocity\n\nMatrix Benchmark");
+//         else if (cleanSrc == 'csv') await sourceFile.writeAsString("Header1,Header2\nData1,Data2");
+//         else if (cleanSrc == 'srt') await sourceFile.writeAsString("1\n00:00:01,000 --> 00:00:02,000\nVelocity Test");
+//         else if (cleanSrc == 'vtt') await sourceFile.writeAsString("WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nVelocity Test");
+//         else if (cleanSrc == 'pdf') {
+//           final doc = sf_pdf.PdfDocument();
+//           doc.pages.add().graphics.drawString("Velocity Analytics", sf_pdf.PdfStandardFont(sf_pdf.PdfFontFamily.helvetica, 12));
+//           await sourceFile.writeAsBytes(await doc.save());
+//           doc.dispose();
+//         }
+//         else if (cleanSrc == 'xlsx') {
+//           final ex = pkg_excel.Excel.createExcel();
+//           await sourceFile.writeAsBytes(ex.encode()!);
+//         }
+//         else if (cleanSrc == 'docx') {
+//           final archive = Archive();
+//           final contentTypes = utf8.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
+//           final rels = utf8.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
+//           final doc = utf8.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Velocity Analytics</w:t></w:r></w:p></w:body></w:document>');
+//           archive.addFile(ArchiveFile('[Content_Types].xml', contentTypes.length, contentTypes));
+//           archive.addFile(ArchiveFile('_rels/.rels', rels.length, rels));
+//           archive.addFile(ArchiveFile('word/document.xml', doc.length, doc));
+//           await sourceFile.writeAsBytes(ZipEncoder().encode(archive)!);
+//         }
+//       }
 
-        if (cleanSrc == 'webm') {
-          videoCodec = 'libvpx';
-          audioCodec = 'libvorbis';
-        }
+//       final int sourceSize = sourceFile.lengthSync();
 
-        final genCommand =
-            '-f lavfi -i testsrc=duration=1:size=160x120:rate=10 -f lavfi -i sine=duration=1:frequency=440 -c:v $videoCodec -pix_fmt yuv420p -c:a $audioCodec -shortest "$sourcePath" -y';
-        final session = await FFmpegKit.execute(genCommand);
-        final returnCode = await session.getReturnCode();
-        if (!ReturnCode.isSuccess(returnCode)) {
-          setState(
-            () =>
-                _logs.add('⚠️ Failed synthesizing frame asset for: $sourceExt'),
-          );
-          continue;
-        }
-      }
+//       // =========================================================
+//       // RUN COMPRESSION TEST ON SOURCE
+//       // =========================================================
+//       setState(() => _logs.add('🗜️ Compressing original ${sourceExt.toUpperCase()}...'));
+//       try {
+//         final compWatch = Stopwatch()..start();
+//         final tempCompFile = await CompressionManager.execute(
+//           filePath: sourceFile.path,
+//           extension: cleanSrc,
+//           onProgress: (_) {},
+//           imageQuality: 30,
+//           imageResize: 'Medium',
+//           videoQuality: 28,
+//           videoResolution: '720p',
+//           videoFrameRate: '30 FPS',
+//           videoAudioQuality: '64 kbps',
+//           audioBitrate: '64 kbps',
+//           audioSampleRate: '44.1kHz',
+//           audioChannels: 'Mono',
+//           pdfImageQuality: 40,
+//           pdfDownscaleDpi: '150 DPI',
+//           pdfRemoveMetadata: true,
+//         );
+        
+//         final pubComp = await tempCompFile.copy(p.join(testFolder.path, 'COMPRESSED_00_SOURCE.$cleanSrc'));
+//         compWatch.stop();
 
-      // 🗺️ BACK OUTSIDE THE CONDITIONAL BLOCKS: Process conversion matrix for all keys
-      final int sourceSize = sourceFile.lengthSync();
-      final targets = FormatRegistry.getAvailableTargets(cleanSrc);
+//         final int compSize = pubComp.lengthSync();
+//         final double compSavings = (1.0 - (compSize / sourceSize)) * 100;
+//         final String sign = compSavings >= 0 ? '+' : '';
 
-      // Clean status placeholder line
-      setState(() => _logs.removeLast());
+//         setState(() {
+//           _logs.removeLast();
+//           _logs.add('🗜️ [COMPRESSED] ${sourceExt.toUpperCase()} | ⏱️ ${compWatch.elapsedMilliseconds}ms | 📉 $sign${compSavings.toStringAsFixed(1)}%');
+//         });
+//       } catch (e) {
+//         setState(() {
+//           _logs.removeLast();
+//           _logs.add('❌ [COMPRESS FAIL] ${sourceExt.toUpperCase()} | $e');
+//         });
+//       }
 
-      for (String targetExt in targets) {
-        if (targetExt.toLowerCase() == 'webp') continue;
+//       // =========================================================
+//       // RUN CONVERSION MATRIX TESTS
+//       // =========================================================
+//       final targets = FormatRegistry.getAvailableTargets(cleanSrc);
+//       for (String targetExt in targets) {
+//         if (targetExt.toLowerCase() == 'webp') continue;
 
-        setState(() {
-          _logs.add(
-            '⏳ Processing: ${sourceExt.toUpperCase()} ➔ ${targetExt.toUpperCase()}...',
-          );
-        });
+//         setState(() {
+//           _logs.add('⏳ Converting: ${sourceExt.toUpperCase()} ➔ ${targetExt.toUpperCase()}...');
+//         });
 
-        final stopwatch = Stopwatch()..start();
+//         final stopwatch = Stopwatch()..start();
+//         try {
+//           final File tempConvertedFile = await ConversionManager.execute(
+//             filePath: sourceFile.path,
+//             fromExtension: cleanSrc,
+//             targetExtension: targetExt,
+//             fileType: category.toLowerCase(),
+//             onProgress: (_) {},
+//           );
 
-        try {
-          // 3. Execute Core Production Architecture Pipeline Code
-          final File tempConvertedFile = await ConversionManager.execute(
-            filePath: sourceFile.path,
-            fromExtension: cleanSrc,
-            targetExtension: targetExt,
-            fileType: category.toLowerCase(),
-            onProgress: (_) {},
-          );
+//           final publicOutPath = p.join(testFolder.path, 'CONVERTED_FROM_${sourceExt.toUpperCase()}_TO_${targetExt.toUpperCase()}.${targetExt.toLowerCase()}');
+//           final publicFile = await tempConvertedFile.copy(publicOutPath);
+//           stopwatch.stop();
 
-          // 4. Copy output to public directory for tracking
-          final publicOutPath = p.join(
-            testFolder.path,
-            'CONVERTED_FROM_${sourceExt.toUpperCase()}_TO_${targetExt.toUpperCase()}.${targetExt.toLowerCase()}',
-          );
-          final publicFile = await tempConvertedFile.copy(publicOutPath);
+//           final int targetSize = publicFile.lengthSync();
+//           final double savingsRatio = (1.0 - (targetSize / sourceSize)) * 100;
+//           final String sign = savingsRatio >= 0 ? '+' : '';
 
-          stopwatch.stop();
+//           setState(() {
+//             _logs.removeLast();
+//             _logs.add('🎬 [CONVERTED] ${sourceExt.toUpperCase()} ➔ ${targetExt.toUpperCase()} | ⏱️ ${stopwatch.elapsedMilliseconds}ms | 📉 $sign${savingsRatio.toStringAsFixed(1)}%');
+//           });
+//         } catch (e) {
+//           stopwatch.stop();
+//           setState(() {
+//             _logs.removeLast();
+//             _logs.add('❌ [FAILED] ${sourceExt.toUpperCase()} ➔ ${targetExt.toUpperCase()} | Error: $e');
+//           });
+//         }
+//         await Future.delayed(const Duration(milliseconds: 50));
+//       }
+//     }
 
-          final int targetSize = publicFile.lengthSync();
-          final double savingsRatio = (1.0 - (targetSize / sourceSize)) * 100;
-          final double durationMs = stopwatch.elapsedMicroseconds / 1000.0;
-          final String sign = savingsRatio >= 0 ? '+' : '';
+//     setState(() {
+//       _isRunning = false;
+//       _logs.add('\n🎉 MATRIX COMPLETE! Check your output folder.');
+//     });
+//   }
 
-          setState(() {
-            _logs.removeLast();
-            _logs.add(
-              '🎬 [EXPORTED] ${sourceExt.toUpperCase()} ➔ ${targetExt.toUpperCase()}\n'
-              '   ⏱️ ${durationMs.toStringAsFixed(1)}ms | 💾 ${targetSize}B | 📉 Savings: $sign${savingsRatio.toStringAsFixed(1)}% | 🏷️ $category',
-            );
-          });
-        } catch (e) {
-          stopwatch.stop();
-          setState(() {
-            _logs.removeLast();
-            _logs.add(
-              '❌ [FAILED] ${sourceExt.toUpperCase()} ➔ ${targetExt.toUpperCase()}\n   Error: $e',
-            );
-          });
-        }
+//   void _clearConvertedFiles() async {
+//     Directory? publicDir;
+//     if (Platform.isAndroid) publicDir = Directory('/storage/emulated/0/Documents');
+//     else publicDir = await getApplicationDocumentsDirectory();
+//     if (!publicDir.existsSync()) publicDir = await getExternalStorageDirectory();
+    
+//     final testFolder = Directory(p.join(publicDir!.path, 'Velocity_Outputs'));
 
-        await Future.delayed(const Duration(milliseconds: 100));
-      }
-    }
+//     if (testFolder.existsSync()) {
+//       try {
+//         final files = testFolder.listSync();
+//         int deletedCount = 0;
+//         for (var file in files) {
+//           if (file is File) {
+//             final name = p.basename(file.path);
+//             if (name.contains('CONVERTED_FROM_') || name.contains('00_SOURCE_') || name.contains('COMPRESSED_')) {
+//               file.deleteSync();
+//               deletedCount++;
+//             }
+//           }
+//         }
+//         setState(() {
+//           _logs.clear();
+//           _logs.add('🗑️ Cleaned $deletedCount test assets successfully!');
+//         });
+//       } catch (e) {
+//         setState(() => _logs.add('❌ Cleanup partition failure: $e'));
+//       }
+//     } else {
+//       setState(() {
+//         _logs.clear();
+//         _logs.add('📂 No output folder found to purge.');
+//       });
+//     }
+//   }
 
-    setState(() {
-      _isRunning = false;
-      _logs.add('🎉 Complete! Go check your device file manager output!');
-    });
-  }
+//   @override
+//   Widget build(BuildContext context) {
+//     return MaterialApp(
+//       theme: ThemeData.dark(),
+//       home: Scaffold(
+//         appBar: AppBar(
+//           title: const Text('Velocity Media Matrix UI'),
+//           backgroundColor: Colors.deepPurple,
+//           actions: [
+//             IconButton(
+//               icon: const Icon(Icons.copy_all),
+//               tooltip: 'Copy all logs to clipboard',
+//               onPressed: _logs.isEmpty
+//                   ? null
+//                   : () async {
+//                       final allLogsText = _logs.join('\n');
+//                       await Clipboard.setData(ClipboardData(text: allLogsText));
+//                       if (mounted) {
+//                         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('📋 Copied!')));
+//                       }
+//                     },
+//             ),
+//           ],
+//         ),
+//         body: Column(
+//           children: [
+//             Padding(
+//               padding: const EdgeInsets.all(16.0),
+//               child: Row(
+//                 children: [
+//                   Expanded(
+//                     child: ElevatedButton.icon(
+//                       icon: const Icon(Icons.play_arrow),
+//                       label: const Text('Run Full Validation Suite'),
+//                       onPressed: _isRunning ? null : _runMatrixAnalytics,
+//                     ),
+//                   ),
+//                   const SizedBox(width: 8),
+//                   ElevatedButton(
+//                     style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
+//                     onPressed: _isRunning ? null : _clearConvertedFiles,
+//                     child: const Icon(Icons.delete_forever, color: Colors.white),
+//                   ),
+//                 ],
+//               ),
+//             ),
+//             if (_outputPathMessage.isNotEmpty)
+//               Padding(
+//                 padding: const EdgeInsets.symmetric(horizontal: 16.0),
+//                 child: Text(
+//                   _outputPathMessage,
+//                   style: const TextStyle(fontSize: 11, color: Colors.grey, fontFamily: 'monospace'),
+//                   textAlign: TextAlign.center,
+//                 ),
+//               ),
+//             const SizedBox(height: 10),
+//             Expanded(
+//               child: Container(
+//                 margin: const EdgeInsets.symmetric(horizontal: 16),
+//                 padding: const EdgeInsets.all(8),
+//                 decoration: BoxDecoration(color: Colors.black, borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.grey[800]!)),
+//                 child: ListView.builder(
+//                   itemCount: _logs.length,
+//                   itemBuilder: (context, index) {
+//                     final log = _logs[index];
+//                     Color textColor = Colors.amberAccent;
+//                     if (log.startsWith('🎬')) textColor = Colors.tealAccent;
+//                     if (log.startsWith('🗜️')) textColor = Colors.orangeAccent;
+//                     if (log.startsWith('❌')) textColor = Colors.redAccent;
+//                     if (log.startsWith('📦')) textColor = Colors.lightBlueAccent;
 
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      theme: ThemeData.dark(),
-      home: Scaffold(
-        appBar: AppBar(
-          title: const Text('Velocity Media Matrix UI'),
-          backgroundColor: Colors.deepPurple,
-          actions: [
-            // 📋 FOOTPRINT COPY ACTION BUTTON
-            IconButton(
-              icon: const Icon(Icons.copy_all),
-              tooltip: 'Copy all logs to clipboard',
-              onPressed: _logs.isEmpty
-                  ? null
-                  : () async {
-                      final allLogsText = _logs.join('\n');
-                      await Clipboard.setData(ClipboardData(text: allLogsText));
-                      if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              '📋 All matrix logs copied to clipboard!',
-                            ),
-                            duration: Duration(seconds: 2),
-                          ),
-                        );
-                      }
-                    },
-            ),
-          ],
-        ),
-        body: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('Run Benchmarks'),
-                      onPressed: _isRunning ? null : _runMatrixAnalytics,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.redAccent,
-                    ),
-                    onPressed: _isRunning ? null : _clearConvertedFiles,
-                    child: const Icon(
-                      Icons.delete_forever,
-                      color: Colors.white,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (_outputPathMessage.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                child: Text(
-                  _outputPathMessage,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: Colors.grey,
-                    fontFamily: 'monospace',
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            const SizedBox(height: 10),
-            Expanded(
-              child: Container(
-                margin: const EdgeInsets.symmetric(horizontal: 16),
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: Colors.black,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.grey[800]!),
-                ),
-                child: ListView.builder(
-                  itemCount: _logs.length,
-                  itemBuilder: (context, index) {
-                    final log = _logs[index];
-                    Color textColor = Colors.amberAccent;
-                    if (log.startsWith('🎬')) textColor = Colors.tealAccent;
-                    if (log.startsWith('❌')) textColor = Colors.redAccent;
-
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4.0),
-                      child: Text(
-                        log,
-                        style: TextStyle(
-                          fontFamily: 'monospace',
-                          color: textColor,
-                          fontSize: 12,
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _clearConvertedFiles() async {
-    // 1. Resolve exact matching path used by runner
-    Directory? publicDir;
-    if (Platform.isAndroid) {
-      publicDir = Directory('/storage/emulated/0/Documents');
-    } else {
-      publicDir = await getApplicationDocumentsDirectory();
-    }
-
-    if (!publicDir.existsSync()) {
-      publicDir = await getExternalStorageDirectory();
-    }
-
-    final testFolder = Directory(p.join(publicDir!.path, 'Velocity_Outputs'));
-
-    // 2. Perform deep clean if directory exists
-    if (testFolder.existsSync()) {
-      try {
-        final files = testFolder.listSync();
-        int deletedCount = 0;
-
-        for (var file in files) {
-          if (file is File) {
-            final name = p.basename(file.path);
-            // Catch baseline originals as well as conversion outputs
-            if (name.contains('CONVERTED_FROM_') ||
-                name.contains('00_SOURCE_ORIGINAL.')) {
-              file.deleteSync();
-              deletedCount++;
-            }
-          }
-        }
-
-        setState(() {
-          _logs.clear();
-          _logs.add(
-            '🗑️ Cleaned $deletedCount test assets from /Velocity_Outputs/ successfully!',
-          );
-        });
-      } catch (e) {
-        setState(() {
-          _logs.add('❌ Cleanup partition failure: $e');
-        });
-      }
-    } else {
-      setState(() {
-        _logs.clear();
-        _logs.add('📂 No output folder found to purge.');
-      });
-    }
-  }
-}
+//                     return Padding(
+//                       padding: const EdgeInsets.symmetric(vertical: 4.0),
+//                       child: Text(log, style: TextStyle(fontFamily: 'monospace', color: textColor, fontSize: 11)),
+//                     );
+//                   },
+//                 ),
+//               ),
+//             ),
+//             const SizedBox(height: 16),
+//           ],
+//         ),
+//       ),
+//     );
+//   }
+// }
