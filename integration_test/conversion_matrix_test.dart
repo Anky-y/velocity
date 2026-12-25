@@ -46,6 +46,7 @@ void main() {
           final input = fixtures[source];
           if (input == null) {
             markTestSkipped('$source → $target: ${fixtureErrors[source]}');
+          return;
           }
 
           final category = FormatRegistry.extensionToCategory[source];
