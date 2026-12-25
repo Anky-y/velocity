@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:test/test.dart' show markTestSkipped;
 import 'package:integration_test/integration_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:velocity/data/format_registry.dart';
@@ -45,8 +46,7 @@ void main() {
         test('$source → $target', () async {
           final input = fixtures[source];
           if (input == null) {
-            print('[SKIP] $source → $target: ${fixtureErrors[source]}');
-            return;
+            markTestSkipped('$source → $target: ${fixtureErrors[source]}');
           }
 
           final category = FormatRegistry.extensionToCategory[source];
