@@ -107,7 +107,7 @@ class _RecentFilesPageState extends State<RecentFilesPage> {
             style: TextStyle(fontWeight: FontWeight.bold),
           ),
           content: const Text(
-            "This will clear your conversion list logs. The actual downloaded files remain safe on your device storage.",
+            "This will delete the actual files stored on your device!",
           ),
           actions: [
             TextButton(

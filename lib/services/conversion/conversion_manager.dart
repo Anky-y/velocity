@@ -15,99 +15,122 @@ class ConversionManager {
     required String filePath,
     required String fromExtension,
     required String targetExtension,
-    required String? fileType, // 'image', 'video', or 'audio'
+    required String? fileType,
     required void Function(double) onProgress,
   }) async {
-    final cleanFrom = fromExtension.toLowerCase().trim();
-    final cleanTarget = targetExtension.toLowerCase().trim();
-
-    // 1. Fetch categorical mappings directly from your updated registry
-    final sourceCategory =
-        FormatRegistry.extensionToCategory[cleanFrom] ?? 'Image';
-    final targetCategory =
-        FormatRegistry.extensionToCategory[cleanTarget] ?? 'Image';
-
-    // 2. Set up system temporary destination cache path
-    final tempDir = Directory.systemTemp;
-    final originalName = p.basenameWithoutExtension(filePath);
-    final outputFileName = "$originalName.$cleanTarget";
-    final outputPath = p.join(tempDir.path, outputFileName);
-
-    print("Source Extension: $cleanFrom");
-    print("Target Extension: $cleanTarget");
-    print("Source Category: $sourceCategory");
-    print("Target Category: $targetCategory");
-
-    if (sourceCategory == 'document' || targetCategory == 'document') {
-      return await DocumentConverters.convertDocumentFormat(
-        filePath: filePath,
-        outputPath: outputPath,
-        targetExtension: cleanTarget,
-        onProgress: onProgress,
-      );
-    }
-    // 3. ELEGANT TRAFFIC ROUTING:
-    else if (sourceCategory == 'image' &&
-        targetCategory == 'image' &&
-        cleanFrom != 'gif' &&
-        cleanTarget != 'gif' &&
-        cleanFrom != 'tiff' &&
-        cleanTarget != 'tiff') {
-      // 🖼️ Pass to your legacy image conversion processor module
-      return ImageProcessingEngine.executeImageConversion(
-        filePath: filePath,
-        fromExtension: fromExtension,
-        targetExtension: cleanTarget,
-        onProgress: onProgress,
-      );
-    } else {
-      // 🚀 FFmpeg handles everything else (Video➔Video, Video➔Audio, Video➔GIF, Audio➔Audio)
-      return executeVideoAUdioConversion(
-        inputPath: filePath,
-        outputPath: outputPath,
-        targetExtension: targetExtension,
-        onProgress: onProgress,
-      );
-    }
-  }
-
-
-  static Future<File> executeVideoAUdioConversion({
-    required String inputPath,
-    required String outputPath,
-    required String targetExtension, // 🚀 ADD THIS PARAMETER
-    void Function(double progress)? onProgress,
-  }) async {
+    final cleanFrom = fromExtension.toLowerCase().replaceAll('.', '').trim();
     final cleanTarget = targetExtension
         .toLowerCase()
         .replaceAll('.', '')
         .trim();
-    // Build the core FFmpeg instruction payload
-    String command;
-    if (cleanTarget == 'gif') {
+
+    final sourceCategory = FormatRegistry.extensionToCategory[cleanFrom];
+    final targetCategory = FormatRegistry.extensionToCategory[cleanTarget];
+
+    if (sourceCategory == null || targetCategory == null) {
+      throw Exception('Unsupported conversion: $cleanFrom to $cleanTarget');
+    }
+
+    // Validate the requested conversion against the registry.
+    final allowedTargets = FormatRegistry.conversionRules[cleanFrom] ?? [];
+
+    if (!allowedTargets.contains(cleanTarget)) {
+      throw Exception(
+        'Conversion from $cleanFrom to $cleanTarget is not supported.',
+      );
+    }
+
+    final tempDir = Directory.systemTemp;
+    final originalName = p.basenameWithoutExtension(filePath);
+    final outputFileName = '${originalName}_converted.$cleanTarget';
+    final outputPath = p.join(tempDir.path, outputFileName);
+
+    // DOCUMENT CONVERSIONS
+    if (sourceCategory == 'document' || targetCategory == 'document') {
+      return DocumentConverters.convertDocumentFormat(
+        filePath: filePath,
+        outputPath: outputPath,
+        targetExtension: cleanTarget,
+        onProgress: onProgress,
+      );
+    }
+
+    // IMAGE TO IMAGE
+    if (sourceCategory == 'image' &&
+        targetCategory == 'image' &&
+        !['gif', 'tiff', 'tif'].contains(cleanFrom) &&
+        !['gif', 'tiff', 'tif'].contains(cleanTarget)) {
+      return ImageProcessingEngine.executeImageConversion(
+        filePath: filePath,
+        fromExtension: cleanFrom,
+        targetExtension: cleanTarget,
+        onProgress: onProgress,
+      );
+    }
+
+    // VIDEO, AUDIO, ANIMATION AND SPECIAL IMAGE CONVERSIONS
+    return executeVideoAUdioConversion(
+      inputPath: filePath,
+      outputPath: outputPath,
+      targetExtension: cleanTarget,
+      onProgress: onProgress,
+    );
+  }
+
+  static Future<File> executeVideoAUdioConversion({
+    required String inputPath,
+    required String outputPath,
+    required String targetExtension,
+    void Function(double progress)? onProgress,
+  }) async {
+    final target = targetExtension.toLowerCase().replaceAll('.', '').trim();
+
+    late final String command;
+
+    // GIF
+    if (target == 'gif') {
       command =
           '-y -i "$inputPath" -vf "fps=10,scale=160:-1" -an "$outputPath"';
-    } else if (cleanTarget == 'webm') {
-      // Universal WebM target delivery
+    }
+    // WEBM VIDEO
+    else if (target == 'webm') {
       command =
           '-y -i "$inputPath" -c:v libvpx -pix_fmt yuv420p -c:a libvorbis "$outputPath"';
-    } else if (['mp4', 'mov', 'avi', 'mkv'].contains(cleanTarget)) {
-      // Standard universal container codecs
+    }
+    // STANDARD VIDEO CONTAINERS
+    else if (['mp4', 'mov', 'avi', 'mkv'].contains(target)) {
       command =
           '-y -i "$inputPath" -c:v libx264 -pix_fmt yuv420p -c:a aac -b:a 128k "$outputPath"';
-    } else if ([
+    }
+    // AUDIO OUTPUTS
+    else if (target == 'mp3') {
+      command =
+          '-y -i "$inputPath" -map 0:a:0 -vn -c:a libmp3lame -b:a 192k "$outputPath"';
+    } else if (target == 'wav') {
+      command =
+          '-y -i "$inputPath" -map 0:a:0 -vn -c:a pcm_s16le "$outputPath"';
+    } else if (target == 'm4a') {
+      command =
+          '-y -i "$inputPath" -map 0:a:0 -vn -c:a aac -b:a 192k "$outputPath"';
+    } else if (target == 'flac') {
+      command = '-y -i "$inputPath" -map 0:a:0 -vn -c:a flac "$outputPath"';
+    } else if (target == 'ogg') {
+      command =
+          '-y -i "$inputPath" -map 0:a:0 -vn -c:a libvorbis -q:a 5 "$outputPath"';
+    }
+    // STATIC IMAGE EXTRACTION
+    else if ([
       'png',
       'jpg',
       'jpeg',
       'bmp',
       'ico',
       'tiff',
-    ].contains(cleanTarget)) {
-      // 🖼️ EXTRACT FIRST FRAME FROM ANIMATION TO STATIC IMAGE
-      command = '-y -i "$inputPath" -vframes 1 "$outputPath" -y';
+      'tif',
+    ].contains(target)) {
+      command = '-y -i "$inputPath" -vframes 1 "$outputPath"';
     } else {
-      // Pure audio outputs (mp3, wav, m4a, flac, ogg)
-      command = '-y -i "$inputPath" -vn "$outputPath"';
+      throw Exception('Unsupported FFmpeg target: $target');
     }
 
     return VideoAudioConverters.convertVideoAudioFormat(
@@ -119,11 +142,9 @@ class ConversionManager {
   }
 }
 
-
 // Assuming ImageConverters is imported here
 
 class ImageProcessingEngine {
-  
   // --- 1. The Main Thread Entry Point ---
   static Future<File> executeImageConversion({
     required String filePath,
@@ -150,10 +171,13 @@ class ImageProcessingEngine {
       'targetExtension': targetExtClean,
     };
 
-    // The UI thread is totally free here! 
+    // The UI thread is totally free here!
     // compute() sends the bytes to the background and waits for the encoded result.
-    final List<int> encodedBytes = await compute(_processImageInIsolate, isolateParams);
-    
+    final List<int> encodedBytes = await compute(
+      _processImageInIsolate,
+      isolateParams,
+    );
+
     // Back on the main thread once the isolate is done
     onProgress?.call(0.8);
 
@@ -175,7 +199,9 @@ class ImageProcessingEngine {
 
   // --- 2. The Background Worker (Isolate) ---
   // This MUST remain static. It does pure data manipulation with zero UI/Plugin dependencies.
-  static Future<List<int>> _processImageInIsolate(Map<String, dynamic> params) async {
+  static Future<List<int>> _processImageInIsolate(
+    Map<String, dynamic> params,
+  ) async {
     // Unpack parameters
     final List<int> bytes = params['bytes'] as List<int>;
     final String targetExt = params['targetExtension'] as String;
@@ -184,7 +210,7 @@ class ImageProcessingEngine {
 
     // Decode the raw bytes into an in-memory Image object
     final img.Image? decodedImage = img.decodeImage(uint8Bytes);
-    
+
     if (decodedImage == null) {
       throw Exception("Could not decode image format in isolate.");
     }
