@@ -44,6 +44,7 @@ void main() {
         final input = fixtures[extension];
         if (input == null) {
           markTestSkipped('.$extension compression: ${fixtureErrors[extension]}');
+        return;
         }
 
         final stopwatch = Stopwatch()..start();
