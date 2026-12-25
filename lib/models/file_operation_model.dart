@@ -2,7 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/widgets.dart';
 import 'package:velocity/data/format_registry.dart';
-
+import 'package:velocity/models/operation_failure.dart';
 class OperationType {
   final String name;
   final String description;
@@ -27,6 +27,7 @@ class FileOperationItem {
   bool isCompression;
   ConversionStatus status;
   double progress;
+  OperationFailure? failure;
 
   FileOperationItem({
     required this.id,
@@ -37,7 +38,9 @@ class FileOperationItem {
         false, // Defaults to false so your old conversion views don't break!
     this.status = ConversionStatus.pending,
     this.progress = 0.0,
+    
     this.originalSize,
+    this.failure
   });
 
   // 🚀 FIX: A file is ready if it's a compression task, OR if a conversion target is selected!
@@ -62,6 +65,8 @@ class FileOperationItem {
     bool? isCompression, // Added to copyWith matrix
     ConversionStatus? status,
     double? progress,
+    OperationFailure? failure,
+    bool clearFailure = false,
   }) {
     return FileOperationItem(
       id: id ?? this.id,
@@ -72,6 +77,8 @@ class FileOperationItem {
       isCompression: isCompression ?? this.isCompression,
       status: status ?? this.status,
       progress: progress ?? this.progress,
+      failure: clearFailure ? null : failure ?? this.failure,
+      originalSize: originalSize,
     );
   }
 }

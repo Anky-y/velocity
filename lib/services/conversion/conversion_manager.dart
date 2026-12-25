@@ -5,6 +5,7 @@ import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
 import 'package:velocity/data/format_registry.dart';
+import 'package:velocity/models/operation_failure.dart';
 import 'package:velocity/services/conversion/document_converters.dart';
 import 'image_converters.dart';
 import 'video_audio_converters.dart'; // 🚀 Added import for the new video converter worker
@@ -28,15 +29,25 @@ class ConversionManager {
     final targetCategory = FormatRegistry.extensionToCategory[cleanTarget];
 
     if (sourceCategory == null || targetCategory == null) {
-      throw Exception('Unsupported conversion: $cleanFrom to $cleanTarget');
+      throw const OperationFailureException(
+        OperationFailure(
+          category: OperationFailureCategory.compatibility,
+          code: 'unsupported_format',
+          message: 'This file format is not supported.',
+        ),
+      );
     }
 
     // Validate the requested conversion against the registry.
     final allowedTargets = FormatRegistry.conversionRules[cleanFrom] ?? [];
 
     if (!allowedTargets.contains(cleanTarget)) {
-      throw Exception(
-        'Conversion from $cleanFrom to $cleanTarget is not supported.',
+      throw const OperationFailureException(
+        OperationFailure(
+          category: OperationFailureCategory.compatibility,
+          code: 'unsupported_conversion',
+          message: 'This conversion is not supported.',
+        ),
       );
     }
 
@@ -132,11 +143,17 @@ class ConversionManager {
     } else {
       throw Exception('Unsupported FFmpeg target: $target');
     }
-
     return VideoAudioConverters.convertVideoAudioFormat(
       inputPath: inputPath,
       outputPath: outputPath,
       command: command,
+      requiresAudioStream: const {
+        'mp3',
+        'wav',
+        'm4a',
+        'flac',
+        'ogg',
+      }.contains(target),
       onProgress: onProgress,
     );
   }

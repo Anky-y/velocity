@@ -4,7 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:ffmpeg_kit_flutter_new/ffmpeg_kit.dart';
 import 'package:ffmpeg_kit_flutter_new/ffprobe_kit.dart';
 import 'package:ffmpeg_kit_flutter_new/return_code.dart';
-import 'package:ffmpeg_kit_flutter_new/ffmpeg_kit_config.dart'; // 🚀 IMPORT THIS FOR STABLE STATS
+import 'package:ffmpeg_kit_flutter_new/ffmpeg_kit_config.dart';
+import 'package:velocity/models/operation_failure.dart'; // 🚀 IMPORT THIS FOR STABLE STATS
 
 class VideoAudioConverters {
   static Future<File> convertVideoAudioFormat({
@@ -12,6 +13,8 @@ class VideoAudioConverters {
     required String outputPath,
     required String command,
     void Function(double progress)? onProgress,
+    bool requiresAudioStream = false,
+
   }) async {
     final completer = Completer<File>();
 
@@ -30,20 +33,67 @@ class VideoAudioConverters {
     debugPrint('====================================================\n');
 
     // 1. Fetch the total duration
+// 1. Inspect the source and fetch its duration.
     double totalDuration = 0.0;
+
     try {
       final session = await FFprobeKit.getMediaInformation(inputPath);
       final info = session.getMediaInformation();
+
+      if (requiresAudioStream) {
+        if (info == null) {
+          throw const OperationFailureException(
+            OperationFailure(
+              category: OperationFailureCategory.source,
+              code: 'source_probe_failed',
+              message: "Couldn't inspect this file.",
+            ),
+          );
+        }
+
+        final streams = info.getStreams();
+
+        final hasAudioStream = streams.any(
+          (stream) => stream.getType()?.toLowerCase() == 'audio',
+        );
+
+        if (!hasAudioStream) {
+          throw const OperationFailureException(
+            OperationFailure(
+              category: OperationFailureCategory.requirements,
+              code: 'missing_audio_track',
+              message: 'No audio track to extract.',
+            ),
+          );
+        }
+
+        debugPrint('Audio stream successfully validated.');
+      }
+
       final durationStr = info?.getDuration();
-      
+
       if (durationStr != null) {
         totalDuration = double.tryParse(durationStr) ?? 0.0;
-        debugPrint('⏱️ SUCCESS: DURATION CALCULATED AS $totalDuration SECONDS');
+
+        debugPrint('Duration calculated: $totalDuration seconds');
       } else {
-        debugPrint('⚠️ WARNING: FFPROBE RETURNED A NULL DURATION STRING!');
+        debugPrint('FFprobe returned no duration information.');
       }
+    } on OperationFailureException {
+      rethrow;
     } catch (e) {
-      debugPrint('❌ ERROR: COULD NOT GET MEDIA DURATION: $e');
+      debugPrint('FFprobe inspection failed: $e');
+
+      if (requiresAudioStream) {
+        throw OperationFailureException(
+          OperationFailure(
+            category: OperationFailureCategory.source,
+            code: 'source_probe_failed',
+            message: "Couldn't inspect this file.",
+            technicalDetails: e.toString(),
+          ),
+        );
+      }
     }
 
     // 2. Enable global statistics monitoring explicitly

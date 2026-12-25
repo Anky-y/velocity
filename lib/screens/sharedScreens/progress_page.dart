@@ -3,6 +3,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:velocity/models/file_operation_model.dart';
 import 'package:path/path.dart' as p;
+import 'package:velocity/models/operation_failure.dart';
 
 class ConversionProgressPage extends StatefulWidget {
   final List<FileOperationItem> operations;
@@ -50,6 +51,7 @@ class _ConversionProgressPageState extends State<ConversionProgressPage> {
       setState(() {
         operation.status = ConversionStatus.processing;
         operation.progress = 0.0;
+        operation.failure = null;
       });
 
       try {
@@ -77,15 +79,20 @@ class _ConversionProgressPageState extends State<ConversionProgressPage> {
           operation.progress = 1.0;
         });
       } catch (e, stackTrace) {
-        // 🔍 Diagnostic 2: Capture and print the exact native pipeline error
-        debugPrint(
-          '❌ CRITICAL: Compression pipeline failed for ${operation.file.name}',
-        );
-        debugPrint('Error details: $e');
+        final failure = OperationFailure.fromException(e);
+
+        debugPrint('Operation failed: ${operation.file.name}');
+        debugPrint('Failure code: ${failure.code}');
+        debugPrint('Failure category: ${failure.category.label}');
+        debugPrint('Technical details: ${failure.technicalDetails ?? e}');
         debugPrint('Stacktrace: $stackTrace');
+
+        if (!mounted) return;
+
         setState(() {
           operation.status = ConversionStatus.failed;
-          operation.progress = 0.0;
+          operation.progress = 1.0;
+          operation.failure = failure;
         });
       }
     }
@@ -95,7 +102,11 @@ class _ConversionProgressPageState extends State<ConversionProgressPage> {
     if (!mounted) return;
 
     final completelyFinishedOps = widget.operations
-        .where((op) => op.status == ConversionStatus.done)
+        .where(
+          (op) =>
+              op.status == ConversionStatus.done ||
+              op.status == ConversionStatus.failed,
+        )
         .toList();
     debugPrint(
       '🏁 Navigating to completed page with ${completelyFinishedOps.length} items.',
@@ -114,7 +125,11 @@ class _ConversionProgressPageState extends State<ConversionProgressPage> {
     final activeOps = widget.operations.where((op) => op.isReady).toList();
     int totalFiles = activeOps.length;
     int completedFiles = activeOps
-        .where((op) => op.status == ConversionStatus.done)
+        .where(
+          (op) =>
+              op.status == ConversionStatus.done ||
+              op.status == ConversionStatus.failed,
+        )
         .length;
 
     double totalProgressSum = activeOps.fold(
@@ -150,6 +165,7 @@ class _ConversionProgressPageState extends State<ConversionProgressPage> {
                       for (var op in widget.operations) {
                         op.status = ConversionStatus.pending;
                         op.progress = 0.0;
+                        op.failure = null;
                       }
                       Navigator.pop(context);
                     },
@@ -238,6 +254,7 @@ class _ConversionProgressPageState extends State<ConversionProgressPage> {
                     final item = widget.operations[index];
                     final isProcessing =
                         item.status == ConversionStatus.processing;
+                    final isFailed = item.status == ConversionStatus.failed;
 
                     return Container(
                       padding: const EdgeInsets.all(14),
@@ -288,9 +305,14 @@ class _ConversionProgressPageState extends State<ConversionProgressPage> {
                                     Text(
                                       item.status == ConversionStatus.done
                                           ? "Done"
+                                          : isFailed
+                                          ? item.failure?.message ??
+                                                "Couldn't process this file"
                                           : "to .${item.selectedTargetExtension ?? '???'}",
                                       style: TextStyle(
-                                        color: Colors.grey[500],
+                                        color: isFailed
+                                            ? Colors.redAccent
+                                            : Colors.grey[500],
                                         fontSize: 12,
                                       ),
                                     ),
@@ -301,6 +323,12 @@ class _ConversionProgressPageState extends State<ConversionProgressPage> {
                                 const Icon(
                                   Icons.check_circle,
                                   color: Color(0xFF64FFDA),
+                                  size: 22,
+                                )
+                              else if (isFailed)
+                                const Icon(
+                                  Icons.cancel_rounded,
+                                  color: Colors.redAccent,
                                   size: 22,
                                 )
                               else if (isProcessing)

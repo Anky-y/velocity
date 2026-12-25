@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:velocity/data/format_registry.dart';
+import 'package:velocity/models/operation_failure.dart';
 import 'package:velocity/services/recent_file_service.dart';
 import 'package:velocity/models/file_operation_model.dart';
 import 'package:velocity/models/recent_file_model.dart';
@@ -20,7 +21,9 @@ class ConversionCompletedPage extends StatelessWidget {
       int savedMediaCount = 0;
       final recentsService = RecentFilesService();
 
-      for (final item in operations) {
+      for (final item in operations.where(
+        (item) => item.status == ConversionStatus.done,
+      )) {
         final srcExt = item.originalExtension;
         final targetExt = item.selectedTargetExtension ?? srcExt;
         final filePath = item.file.path;
@@ -77,7 +80,9 @@ class ConversionCompletedPage extends StatelessWidget {
   // --- SYSTEM SHARE SHEET LOGIC ---
   void _shareAllFiles() {
     final filesToShare = operations
-        .where((op) => op.file.path != null)
+        .where(
+          (op) => op.status == ConversionStatus.done && op.file.path != null,
+        )
         .map((op) => XFile(op.file.path!))
         .toList();
 
@@ -91,8 +96,246 @@ class ConversionCompletedPage extends StatelessWidget {
     }
   }
 
+  Widget _buildSuccessfulFileRow(BuildContext context, FileOperationItem item) {
+    final newSizeInMB = (item.file.size / (1024 * 1024)).toStringAsFixed(1);
+
+    final sizeDisplay = item.originalSize != null
+        ? "${(item.originalSize! / (1024 * 1024)).toStringAsFixed(1)} MB → $newSizeInMB MB"
+        : "$newSizeInMB MB";
+
+    final subtitle = item.isCompression
+        ? "${item.originalExtension.toUpperCase()} · $sizeDisplay"
+        : "${item.originalExtension.toUpperCase()} → "
+              "${item.selectedTargetExtension?.toUpperCase()} · $sizeDisplay";
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Row(
+        children: [
+          Icon(
+            item.isCompression
+                ? Icons.compress
+                : Icons.insert_drive_file_outlined,
+            color: Colors.grey[400],
+            size: 24,
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.file.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  subtitle,
+                  style: TextStyle(color: Colors.grey[500], fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+          TextButton(
+            onPressed: () async {
+              final path = item.file.path;
+              if (path == null) return;
+
+              final result = await OpenFilex.open(path);
+
+              if (result.type != ResultType.done && context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text("Could not open file: ${result.message}"),
+                  ),
+                );
+              }
+            },
+            child: const Text(
+              "Open",
+              style: TextStyle(
+                color: Color(0xFF64FFDA),
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFailedFileRow(FileOperationItem item) {
+    final failure = item.failure;
+
+    final formatDetails = item.isCompression
+        ? "${item.originalExtension.toUpperCase()} · Compression"
+        : "${item.originalExtension.toUpperCase()} → "
+              "${item.selectedTargetExtension?.toUpperCase()}";
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Row(
+        children: [
+          Icon(
+            item.isCompression
+                ? Icons.compress
+                : Icons.insert_drive_file_outlined,
+            color: Colors.grey[400],
+            size: 24,
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.file.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  formatDetails,
+                  style: TextStyle(color: Colors.grey[500], fontSize: 12),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  failure?.message ?? "Couldn't process this file",
+                  style: const TextStyle(color: Colors.redAccent, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+          const Icon(Icons.close_rounded, color: Colors.redAccent, size: 24),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildResultHeading(String title, {bool isError = false}) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+      child: Text(
+        title,
+        style: TextStyle(
+          color: isError ? Colors.redAccent : Colors.grey,
+          fontSize: 11,
+          letterSpacing: 1.2,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFailureGroupHeading(
+    OperationFailureCategory category,
+    int count,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 5),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              category.label,
+              style: const TextStyle(
+                color: Colors.redAccent,
+                fontSize: 10,
+                letterSpacing: 1,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+          Text(
+            "$count",
+            style: const TextStyle(color: Colors.grey, fontSize: 11),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final successfulOperations = operations
+        .where((op) => op.status == ConversionStatus.done)
+        .toList();
+
+    final failedOperations = operations
+        .where((op) => op.status == ConversionStatus.failed)
+        .toList();
+
+    final failedGroups = <OperationFailureCategory, List<FileOperationItem>>{};
+
+    for (final operation in failedOperations) {
+      final category =
+          operation.failure?.category ?? OperationFailureCategory.processing;
+
+      failedGroups.putIfAbsent(category, () => []).add(operation);
+    }
+
+    final resultRows = <Widget>[];
+
+    if (successfulOperations.isNotEmpty) {
+      resultRows.add(
+        _buildResultHeading("COMPLETED (${successfulOperations.length})"),
+      );
+
+      for (final item in successfulOperations) {
+        resultRows.add(_buildSuccessfulFileRow(context, item));
+      }
+    }
+
+    if (failedOperations.isNotEmpty) {
+      resultRows.add(
+        _buildResultHeading(
+          "NOT COMPLETED (${failedOperations.length})",
+          isError: true,
+        ),
+      );
+
+      for (final category in OperationFailureCategory.values) {
+        final group = failedGroups[category];
+
+        if (group == null || group.isEmpty) continue;
+
+        resultRows.add(_buildFailureGroupHeading(category, group.length));
+
+        for (final item in group) {
+          resultRows.add(_buildFailedFileRow(item));
+        }
+      }
+    }
+
+    final successCount = successfulOperations.length;
+    final failedCount = failedOperations.length;
+
+    final resultColor = failedCount == 0
+        ? const Color(0xFF64FFDA)
+        : successCount == 0
+        ? Colors.redAccent
+        : Colors.orangeAccent;
+
+    final resultIcon = failedCount == 0
+        ? Icons.check
+        : successCount == 0
+        ? Icons.close_rounded
+        : Icons.warning_amber_rounded;
+
+    final summaryText = failedCount == 0
+        ? "$successCount files processed successfully"
+        : "$successCount successful · $failedCount failed";
     return Scaffold(
       backgroundColor: const Color(0xFF121315),
       body: SafeArea(
@@ -129,9 +372,7 @@ class ConversionCompletedPage extends StatelessWidget {
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 border: Border.all(
-                                  color: const Color(
-                                    0xFF64FFDA,
-                                  ).withValues(alpha: 0.2),
+                                  color: resultColor.withValues(alpha: 0.2),
                                   width: 2,
                                 ),
                               ),
@@ -139,13 +380,13 @@ class ConversionCompletedPage extends StatelessWidget {
                             Container(
                               height: 90,
                               width: 90,
-                              decoration: const BoxDecoration(
-                                color: Color(0xFF64FFDA),
+                              decoration: BoxDecoration(
+                                color: resultColor,
                                 shape: BoxShape.circle,
                               ),
-                              child: const Icon(
-                                Icons.check,
-                                color: Color(0xFF121315),
+                              child: Icon(
+                                resultIcon,
+                                color: const Color(0xFF121315),
                                 size: 44,
                               ),
                             ),
@@ -168,7 +409,7 @@ class ConversionCompletedPage extends StatelessWidget {
                       const SizedBox(height: 8),
                       Center(
                         child: Text(
-                          "${operations.length} files processed successfully",
+                          summaryText,
                           style: const TextStyle(
                             color: Colors.grey,
                             fontSize: 14,
@@ -178,59 +419,64 @@ class ConversionCompletedPage extends StatelessWidget {
                       const SizedBox(height: 36),
 
                       // --- DUAL MAIN ACTION BUTTONS ---
-                      ElevatedButton.icon(
-                        onPressed: () => _downloadAllFiles(context),
-                        icon: const Icon(
-                          Icons.file_download_outlined,
-                          color: Color(0xFF121315),
-                        ),
-                        label: const Text(
-                          "Save All to Device",
-                          style: TextStyle(
+                      if (successfulOperations.isNotEmpty) ...[
+                        ElevatedButton.icon(
+                          onPressed: () => _downloadAllFiles(context),
+                          icon: const Icon(
+                            Icons.file_download_outlined,
                             color: Color(0xFF121315),
-                            fontWeight: FontWeight.bold,
-                            fontSize: 16,
+                          ),
+                          label: Text(
+                            successfulOperations.length == operations.length
+                                ? "Save All to Device"
+                                : "Save Successful Files",
+                            style: const TextStyle(
+                              color: Color(0xFF121315),
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                            ),
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF64FFDA),
+                            padding: const EdgeInsets.symmetric(vertical: 16),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(24),
+                            ),
+                            elevation: 0,
                           ),
                         ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF64FFDA),
-                          padding: const EdgeInsets.symmetric(vertical: 16),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(24),
-                          ),
-                          elevation: 0,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
+                        const SizedBox(height: 12),
 
-                      OutlinedButton.icon(
-                        onPressed: _shareAllFiles,
-                        icon: const Icon(
-                          Icons.share_outlined,
-                          color: Colors.white,
-                          size: 20,
-                        ),
-                        label: const Text(
-                          "Share All",
-                          style: TextStyle(
+                        OutlinedButton.icon(
+                          onPressed: _shareAllFiles,
+                          icon: const Icon(
+                            Icons.share_outlined,
                             color: Colors.white,
-                            fontWeight: FontWeight.w500,
-                            fontSize: 16,
+                            size: 20,
+                          ),
+                          label: Text(
+                            successfulOperations.length == operations.length
+                                ? "Share All"
+                                : "Share Successful Files",
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w500,
+                              fontSize: 16,
+                            ),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 16),
+                            side: const BorderSide(
+                              color: Colors.white30,
+                              width: 1.5,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(24),
+                            ),
                           ),
                         ),
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 16),
-                          side: const BorderSide(
-                            color: Colors.white30,
-                            width: 1.5,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(24),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 36),
-
+                        const SizedBox(height: 36),
+                      ],
                       // --- PROCESSED FILES CONSTRAINED QUEUE BOX ---
                       Container(
                         decoration: BoxDecoration(
@@ -252,7 +498,7 @@ class ConversionCompletedPage extends StatelessWidget {
                                 ),
                               ),
                               child: const Text(
-                                "PROCESSED FILES",
+                                "RESULTS",
                                 style: TextStyle(
                                   color: Colors.grey,
                                   fontSize: 11,
@@ -271,119 +517,13 @@ class ConversionCompletedPage extends StatelessWidget {
                               child: ListView.separated(
                                 shrinkWrap: true,
                                 physics: const ClampingScrollPhysics(),
-                                itemCount: operations.length,
+                                itemCount: resultRows.length,
                                 separatorBuilder: (_, _) => const Divider(
                                   color: Colors.white10,
                                   height: 1,
                                 ),
                                 itemBuilder: (context, index) {
-                                  final item = operations[index];
-                                  final newSizeInMB =
-                                      (item.file.size / (1024 * 1024))
-                                          .toStringAsFixed(1);
-
-                                  final String sizeDisplay;
-                                  if (item.originalSize != null) {
-                                    final oldSizeInMB =
-                                        (item.originalSize! / (1024 * 1024))
-                                            .toStringAsFixed(1);
-                                    sizeDisplay =
-                                        "$oldSizeInMB MB → $newSizeInMB MB";
-                                  } else {
-                                    sizeDisplay = "$newSizeInMB MB";
-                                  }
-
-                                  // Combine format labels with the size progression
-                                  final String subtitleDetails =
-                                      item.isCompression
-                                      ? "${item.originalExtension.toUpperCase()} · $sizeDisplay"
-                                      : "${item.originalExtension.toUpperCase()} → ${item.selectedTargetExtension?.toUpperCase()} · $sizeDisplay";
-
-                                  return Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 16.0,
-                                      vertical: 12.0,
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Container(
-                                          padding: const EdgeInsets.all(8),
-                                          decoration: BoxDecoration(
-                                            color: Colors.white.withValues(
-                                              alpha: 0.05,
-                                            ),
-                                            borderRadius: BorderRadius.circular(
-                                              8,
-                                            ),
-                                          ),
-                                          child: Icon(
-                                            item.isCompression
-                                                ? Icons.compress
-                                                : Icons.movie_creation_outlined,
-                                            color: Colors.grey[400],
-                                            size: 22,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 14),
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                item.file.name,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: const TextStyle(
-                                                  color: Colors.white,
-                                                  fontSize: 14,
-                                                  fontWeight: FontWeight.w500,
-                                                ),
-                                              ),
-                                              const SizedBox(height: 2),
-                                              Text(
-                                                subtitleDetails,
-                                                style: TextStyle(
-                                                  color: Colors.grey[500],
-                                                  fontSize: 12,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                        TextButton(
-                                          onPressed: () async {
-                                            if (item.file.path != null) {
-                                              final result =
-                                                  await OpenFilex.open(
-                                                    item.file.path!,
-                                                  );
-                                              if (result.type !=
-                                                      ResultType.done &&
-                                                  context.mounted) {
-                                                ScaffoldMessenger.of(
-                                                  context,
-                                                ).showSnackBar(
-                                                  SnackBar(
-                                                    content: Text(
-                                                      "Could not open file: ${result.message}",
-                                                    ),
-                                                  ),
-                                                );
-                                              }
-                                            }
-                                          },
-                                          child: const Text(
-                                            "Open",
-                                            style: TextStyle(
-                                              color: Color(0xFF64FFDA),
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  );
+                                  return resultRows[index];
                                 },
                               ),
                             ),
