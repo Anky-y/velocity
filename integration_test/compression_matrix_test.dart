@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:test/test.dart' show markTestSkipped;
 import 'package:integration_test/integration_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:velocity/data/format_registry.dart';
@@ -43,8 +44,7 @@ void main() {
       test('compress .$extension', () async {
         final input = fixtures[extension];
         if (input == null) {
-          print('[SKIP] .$extension compression: ${fixtureErrors[extension]}');
-          return;
+          markTestSkipped('.$extension compression: ${fixtureErrors[extension]}');
         }
 
         final stopwatch = Stopwatch()..start();
