@@ -56,36 +56,58 @@ class ConversionManager {
     final outputFileName = '${originalName}_converted.$cleanTarget';
     final outputPath = p.join(tempDir.path, outputFileName);
 
+    File convertedFile;
+
     // DOCUMENT CONVERSIONS
     if (sourceCategory == 'document' || targetCategory == 'document') {
-      return DocumentConverters.convertDocumentFormat(
+      convertedFile = await DocumentConverters.convertDocumentFormat(
         filePath: filePath,
         outputPath: outputPath,
         targetExtension: cleanTarget,
         onProgress: onProgress,
       );
     }
-
     // IMAGE TO IMAGE
-    if (sourceCategory == 'image' &&
-        targetCategory == 'image' &&
-        !['gif', 'tiff', 'tif'].contains(cleanFrom) &&
-        !['gif', 'tiff', 'tif'].contains(cleanTarget)) {
-      return ImageProcessingEngine.executeImageConversion(
+    else if (sourceCategory == 'image' && targetCategory == 'image') {
+      convertedFile = await ImageProcessingEngine.executeImageConversion(
         filePath: filePath,
         fromExtension: cleanFrom,
         targetExtension: cleanTarget,
         onProgress: onProgress,
       );
     }
+    // VIDEO, AUDIO AND VIDEO/IMAGE CONVERSIONS
+    else {
+      convertedFile = await executeVideoAUdioConversion(
+        inputPath: filePath,
+        outputPath: outputPath,
+        targetExtension: cleanTarget,
+        onProgress: onProgress,
+      );
+    }
 
-    // VIDEO, AUDIO, ANIMATION AND SPECIAL IMAGE CONVERSIONS
-    return executeVideoAUdioConversion(
-      inputPath: filePath,
-      outputPath: outputPath,
-      targetExtension: cleanTarget,
-      onProgress: onProgress,
-    );
+    // Validate output before reporting success.
+    return _validateOutput(convertedFile);
+  }
+
+  static Future<File> _validateOutput(File outputFile) async {
+    final exists = await outputFile.exists();
+    final outputSize = exists ? await outputFile.length() : 0;
+
+    if (!exists || outputSize == 0) {
+      throw OperationFailureException(
+        OperationFailure(
+          category: OperationFailureCategory.output,
+          code: 'invalid_output',
+          message: "Conversion didn't produce a usable output file.",
+          technicalDetails: exists
+              ? 'Output file was empty: ${outputFile.path}'
+              : 'Output file was not created: ${outputFile.path}',
+        ),
+      );
+    }
+
+    return outputFile;
   }
 
   static Future<File> executeVideoAUdioConversion({
@@ -106,7 +128,8 @@ class ConversionManager {
     // WEBM VIDEO
     else if (target == 'webm') {
       command =
-          '-y -i "$inputPath" -c:v libvpx -pix_fmt yuv420p -c:a libvorbis "$outputPath"';
+          '-y -i "$inputPath" -an -vsync 0 -c:v libvpx '
+          '-pix_fmt yuv420p -auto-alt-ref 0 "$outputPath"';
     }
     // STANDARD VIDEO CONTAINERS
     else if (['mp4', 'mov', 'avi', 'mkv'].contains(target)) {
@@ -186,6 +209,7 @@ class ImageProcessingEngine {
     final isolateParams = {
       'bytes': fileBytes,
       'targetExtension': targetExtClean,
+      'sourceExtension': fromExtension.toLowerCase().replaceAll('.', '').trim(),
     };
 
     // The UI thread is totally free here!
@@ -224,16 +248,20 @@ class ImageProcessingEngine {
     final String targetExt = params['targetExtension'] as String;
 
     final Uint8List uint8Bytes = Uint8List.fromList(bytes);
-
+    final String sourceExt = params['sourceExtension'] as String;
     // Decode the raw bytes into an in-memory Image object
-    final img.Image? decodedImage = img.decodeImage(uint8Bytes);
-
+    // Raster conversions use the first frame/page.
+    // GIF -> video and multi-page TIFF -> PDF have dedicated handling.
+    final img.Image? decodedImage = sourceExt == 'ico'
+        ? img.IcoDecoder().decodeImageLargest(uint8Bytes)
+        : img.decodeImage(uint8Bytes, frame: 0);
     if (decodedImage == null) {
       throw Exception("Could not decode image format in isolate.");
     }
 
     // Run your custom conversion logic
     // NOTE: ImageConverters.convertImageFormat MUST only use pure Dart (no UI libraries)
+
     final encodedBytes = ImageConverters.convertImageFormat(
       decodedImage,
       targetExt,

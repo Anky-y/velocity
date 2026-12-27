@@ -14,6 +14,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'package:flutter_native_html_to_pdf/flutter_native_html_to_pdf.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
 import 'package:syncfusion_flutter_xlsio/xlsio.dart' as xlsio;
+import 'package:image/image.dart' as img;
 
 class DocumentConverters {
   static WebViewController? _activeController;
@@ -1773,48 +1774,85 @@ static Future<File> _executeXlsxToCsv(
       onProgress?.call(0.1);
 
       final File imageFile = File(inputPath);
-      final List<int> imageBytes = await imageFile.readAsBytes();
+      final imageBytes = await imageFile.readAsBytes();
+
       onProgress?.call(0.3);
 
-      PdfDocument document = PdfDocument();
-      PdfPage page = document.pages.add();
-      onProgress?.call(0.5);
+      // Decode all frames/pages.
+      // For TIFF, each frame represents a separate document page.
+      final img.Image? decodedImage = img.decodeImage(imageBytes);
 
-      final PdfBitmap bitmap = PdfBitmap(imageBytes);
-      final Size pageSize = page.getClientSize();
+      final PdfDocument document = PdfDocument();
 
-      double imageWidth = bitmap.width.toDouble();
-      double imageHeight = bitmap.height.toDouble();
+      try {
+        // Adds an image to a new PDF page, preserving aspect ratio.
+        void appendImagePage(List<int> bitmapBytes) {
+          final PdfPage page = document.pages.add();
+          final PdfBitmap bitmap = PdfBitmap(bitmapBytes);
 
-      double scale = 1.0;
-      if (imageWidth > pageSize.width || imageHeight > pageSize.height) {
-        final double widthScale = pageSize.width / imageWidth;
-        final double heightScale = pageSize.height / imageHeight;
-        scale = widthScale < heightScale ? widthScale : heightScale;
+          final Size pageSize = page.getClientSize();
+
+          final double imageWidth = bitmap.width.toDouble();
+          final double imageHeight = bitmap.height.toDouble();
+
+          double scale = 1.0;
+
+          if (imageWidth > pageSize.width || imageHeight > pageSize.height) {
+            final double widthScale = pageSize.width / imageWidth;
+            final double heightScale = pageSize.height / imageHeight;
+
+            scale = widthScale < heightScale ? widthScale : heightScale;
+          }
+
+          final double finalWidth = imageWidth * scale;
+          final double finalHeight = imageHeight * scale;
+
+          final double xOffset = (pageSize.width - finalWidth) / 2;
+          final double yOffset = (pageSize.height - finalHeight) / 2;
+
+          page.graphics.drawImage(
+            bitmap,
+            Rect.fromLTWH(xOffset, yOffset, finalWidth, finalHeight),
+          );
+        }
+
+        if (decodedImage != null) {
+          final int totalFrames = decodedImage.numFrames;
+
+          // Each TIFF page becomes a separate PDF page.
+          for (int i = 0; i < totalFrames; i++) {
+            final img.Image frame = decodedImage.getFrame(i);
+
+            // Syncfusion PdfBitmap receives normalized PNG data.
+            final List<int> pngBytes = img.encodePng(frame);
+
+            appendImagePage(pngBytes);
+
+            onProgress?.call(0.5 + (0.35 * ((i + 1) / totalFrames)));
+          }
+        } else {
+          // Preserve the previous fallback for formats the image
+          // package cannot decode but Syncfusion might support.
+          appendImagePage(imageBytes);
+          onProgress?.call(0.85);
+        }
+
+        final List<int> pdfBytes = await document.save();
+
+        final File outputFile = File(outputPath);
+
+        await outputFile.writeAsBytes(pdfBytes, flush: true);
+
+        onProgress?.call(1.0);
+
+        print("🎉 [CONVERTER] Image successfully converted into PDF!");
+
+        return outputFile;
+      } finally {
+        document.dispose();
       }
-
-      final double finalWidth = imageWidth * scale;
-      final double finalHeight = imageHeight * scale;
-      final double xOffset = (pageSize.width - finalWidth) / 2;
-      final double yOffset = (pageSize.height - finalHeight) / 2;
-
-      onProgress?.call(0.7);
-      page.graphics.drawImage(
-        bitmap,
-        Rect.fromLTWH(xOffset, yOffset, finalWidth, finalHeight),
-      );
-
-      final List<int> pdfBytes = await document.save();
-      document.dispose();
-
-      final File outputFile = File(outputPath);
-      await outputFile.writeAsBytes(pdfBytes);
-
-      onProgress?.call(1.0);
-      print("🎉 [CONVERTER] Image successfully wrapped into a PDF layout!");
-      return outputFile;
     } catch (e, stacktrace) {
-      print("🚨 [IMAGE CONVERTER CRASH] $e\n$stacktrace");
+      print("🚨 [IMAGE TO PDF CRASH] $e\n$stacktrace");
       rethrow;
     }
   }
