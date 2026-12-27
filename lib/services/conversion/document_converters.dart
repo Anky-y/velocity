@@ -159,50 +159,21 @@ class DocumentConverters {
     void Function(double progress)? onProgress,
   ) async {
     try {
-      print(
-        "🚀 [IMAGE OCR] Initializing local computer vision layout parser...",
-      );
       onProgress?.call(0.2);
 
-      // Ensure you add `google_mlkit_text_recognition` to your pubspec.yaml dependencies
-      // import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
+      final extractedText = await _recognizeImageText(inputPath);
 
-      // 1. Wrap source image file path into ML Kit's layout container
-      final inputImage = InputImage.fromFilePath(inputPath);
-      onProgress?.call(0.4);
-
-      // 2. Spin up the native on-device script recognition worker engine
-      final textRecognizer = TextRecognizer(
-        script: TextRecognitionScript.latin,
-      );
-      onProgress?.call(0.6);
-
-      // 3. Extract geometric blocks of structural text characters
-      final RecognizedText recognizedText = await textRecognizer.processImage(
-        inputImage,
-      );
       onProgress?.call(0.8);
 
-      final String extractedText = recognizedText.text.trim();
+      final outputFile = File(outputPath);
 
-      // 4. Close processing pipelines to free up device RAM instantly
-      await textRecognizer.close();
-
-      if (extractedText.isEmpty) {
-        throw Exception(
-          "OCR failed to locate visible text structures within this image asset.",
-        );
-      }
-
-      // 5. Commit structured output data strings to a document file
-      final File outputFile = File(outputPath);
-      await outputFile.writeAsString(extractedText);
+      await outputFile.writeAsString(extractedText, flush: true);
 
       onProgress?.call(1.0);
-      print("🎉 [IMAGE OCR] On-device character extraction complete.");
+
       return outputFile;
     } catch (e, stacktrace) {
-      print("🚨 [OCR TXT CRASH] $e\n$stacktrace");
+      debugPrint("OCR TXT CRASH: $e\n$stacktrace");
       rethrow;
     }
   }
@@ -219,24 +190,14 @@ class DocumentConverters {
       );
       onProgress?.call(0.1);
 
-      // 1. Process local image file through the local ML Kit computer vision engine
-      final inputImage = InputImage.fromFilePath(inputPath);
-      final textRecognizer = TextRecognizer(
-        script: TextRecognitionScript.latin,
-      );
-      onProgress?.call(0.3);
+      // 1. Extract text using the shared OCR helper.
+      final String extractedText = await _recognizeImageText(inputPath);
 
-      final RecognizedText recognizedText = await textRecognizer.processImage(
-        inputImage,
-      );
       onProgress?.call(0.5);
 
-      // Free up native memory allocations instantly
-      await textRecognizer.close();
-
-      if (recognizedText.text.trim().isEmpty) {
+      if (extractedText.trim().isEmpty) {
         throw Exception(
-          "OCR engine could not locate any structural text layout components within the source asset.",
+          "OCR engine could not locate readable text within the source image.",
         );
       }
 
@@ -250,7 +211,7 @@ class DocumentConverters {
 
       // Convert structural layout text baselines to explicit paragraph objects
       final List<String> paragraphBlocks = const LineSplitter().convert(
-        recognizedText.text,
+        extractedText,
       );
       for (String textLine in paragraphBlocks) {
         // Sanitize special character sequences to prevent XML parser breaking exceptions
@@ -288,19 +249,23 @@ class DocumentConverters {
       archive.addFile(
         ArchiveFile(
           '[Content_Types].xml',
-          contentTypesXml.length,
+          utf8.encode(contentTypesXml).length,
           utf8.encode(contentTypesXml),
         ),
       );
       archive.addFile(
-        ArchiveFile('_rels/.rels', relsXml.length, utf8.encode(relsXml)),
+        ArchiveFile(
+          '_rels/.rels',
+          utf8.encode(relsXml).length,
+          utf8.encode(relsXml),
+        ),
       );
 
       final String coreDocXml = buffer.toString();
       archive.addFile(
         ArchiveFile(
           'word/document.xml',
-          coreDocXml.length,
+          utf8.encode(coreDocXml).length,
           utf8.encode(coreDocXml),
         ),
       );
@@ -1394,7 +1359,7 @@ class DocumentConverters {
   }
 
   /// 📊 Core Pipeline: Excel Workbook Grid System ➔ Flattened CSV Sheet (.csv)
-static Future<File> _executeXlsxToCsv(
+  static Future<File> _executeXlsxToCsv(
     String inputPath,
     String outputPath,
     void Function(double progress)? onProgress,
@@ -1417,8 +1382,12 @@ static Future<File> _executeXlsxToCsv(
 
       onProgress?.call(0.3);
 
-      final pkg_excel.Excel excel = await pkg_excel.Excel.decodeBytesAsync(
+      final List<int> normalizedBytes = _normalizeXlsxWorksheetTargets(
         fileBytes,
+      );
+
+      final pkg_excel.Excel excel = await pkg_excel.Excel.decodeBytesAsync(
+        normalizedBytes,
       );
 
       onProgress?.call(0.5);
@@ -1479,6 +1448,7 @@ static Future<File> _executeXlsxToCsv(
       rethrow;
     }
   }
+
   /// 📊 Core Pipeline: Excel Workbook Grid System ➔ Document PDF Pages (.pdf)
   static Future<File> _executeXlsxToPdf(
     String inputPath,
@@ -1854,6 +1824,120 @@ static Future<File> _executeXlsxToCsv(
     } catch (e, stacktrace) {
       print("🚨 [IMAGE TO PDF CRASH] $e\n$stacktrace");
       rethrow;
+    }
+  }
+
+  static List<int> _normalizeXlsxWorksheetTargets(List<int> originalBytes) {
+    final Archive sourceArchive = ZipDecoder().decodeBytes(originalBytes);
+    final Archive normalizedArchive = Archive();
+
+    bool foundWorkbookRels = false;
+
+    for (final ArchiveFile entry in sourceArchive) {
+      if (!entry.isFile) continue;
+
+      List<int> content = List<int>.from(entry.content);
+
+      if (entry.name == 'xl/_rels/workbook.xml.rels') {
+        foundWorkbookRels = true;
+
+        final String xml = utf8.decode(content);
+
+        // Remove the leading /xl/ from absolute worksheet targets.
+        final String normalizedXml = xml.replaceAllMapped(
+          RegExp(
+            r"""(<Relationship\b[^>]*\bTarget\s*=\s*["'])/xl/([^"']+)(["'])""",
+          ),
+          (match) => '${match[1]}${match[2]}${match[3]}',
+        );
+
+        content = utf8.encode(normalizedXml);
+      }
+
+      normalizedArchive.addFile(
+        ArchiveFile(entry.name, content.length, content),
+      );
+    }
+
+    if (!foundWorkbookRels) {
+      throw Exception('Invalid XLSX: Missing workbook relationships file.');
+    }
+
+    final List<int>? normalizedBytes = ZipEncoder().encode(normalizedArchive);
+
+    if (normalizedBytes == null) {
+      throw Exception('Failed to normalize XLSX workbook.');
+    }
+
+    return normalizedBytes;
+  }
+
+  static Future<String> _recognizeImageText(String inputPath) async {
+    Directory? tempDirectory;
+    TextRecognizer? textRecognizer;
+
+    try {
+      final extension = p.extension(inputPath).toLowerCase();
+      final imagePaths = <String>[];
+
+      // TIFF needs to be rasterized before being passed to ML Kit.
+      if (extension == '.tif' || extension == '.tiff') {
+        final imageBytes = await File(inputPath).readAsBytes();
+        final decodedImage = img.decodeImage(imageBytes);
+
+        if (decodedImage == null) {
+          throw Exception("Couldn't decode the TIFF image for OCR.");
+        }
+
+        tempDirectory = await Directory.systemTemp.createTemp('velocity_ocr_');
+
+        // Process every TIFF page/frame, not just the first one.
+        for (int i = 0; i < decodedImage.numFrames; i++) {
+          final frame = decodedImage.getFrame(i);
+          final pngBytes = img.encodePng(frame);
+
+          final pngPath = p.join(tempDirectory.path, 'page_$i.png');
+
+          await File(pngPath).writeAsBytes(pngBytes, flush: true);
+
+          imagePaths.add(pngPath);
+        }
+      } else {
+        // Existing PNG/JPG/etc. inputs can continue using their original path.
+        imagePaths.add(inputPath);
+      }
+
+      textRecognizer = TextRecognizer(script: TextRecognitionScript.latin);
+
+      final extractedPages = <String>[];
+
+      for (final imagePath in imagePaths) {
+        final inputImage = InputImage.fromFilePath(imagePath);
+
+        final recognizedText = await textRecognizer.processImage(inputImage);
+
+        final pageText = recognizedText.text.trim();
+
+        if (pageText.isNotEmpty) {
+          extractedPages.add(pageText);
+        }
+      }
+
+      final extractedText = extractedPages.join('\n\n').trim();
+
+      if (extractedText.isEmpty) {
+        throw Exception("OCR couldn't detect readable text in this image.");
+      }
+
+      return extractedText;
+    } finally {
+      // Always release the native recognizer.
+      await textRecognizer?.close();
+
+      // Always clean up temporary TIFF page images.
+      if (tempDirectory != null && await tempDirectory.exists()) {
+        await tempDirectory.delete(recursive: true);
+      }
     }
   }
 }
