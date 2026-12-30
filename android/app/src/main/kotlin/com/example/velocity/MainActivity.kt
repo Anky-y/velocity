@@ -13,6 +13,9 @@ import java.io.File
 import android.util.Log
 import android.content.Intent
 import androidx.core.net.toUri
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
+import java.io.FileOutputStream
 
 class MainActivity : FlutterActivity() {
 
@@ -110,7 +113,17 @@ class MainActivity : FlutterActivity() {
         result.error("SHARE_FAILED", e.message, null)
     }
 }
+"decodeHeicToPng" -> {
+    val path = call.argument<String>("path")
+    Log.d("VelocityHEIC", "Native HEIC decoder called: $path")
 
+    if (path.isNullOrBlank()) {
+        result.error("INVALID_ARGS", "File path is missing", null)
+        return@setMethodCallHandler
+    }
+
+    decodeHeicFileToPng(path, result)
+}
 else -> result.notImplemented()
             }
         }
@@ -272,5 +285,91 @@ private fun shareFile(uriString: String) {
         Intent.createChooser(intent, "Share File")
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     )
+}
+private fun decodeHeicFileToPng(
+    path: String,
+    result: MethodChannel.Result
+) {
+    Log.d("VelocityHEIC", "Starting ImageDecoder...")
+
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+        result.error(
+            "UNSUPPORTED_ANDROID_VERSION",
+            "HEIC decoding requires Android 9 or newer.",
+            null
+        )
+        return
+    }
+
+    Thread {
+        var outputFile: File? = null
+
+        try {
+            val inputFile = File(path)
+
+            if (!inputFile.exists()) {
+                throw IllegalArgumentException(
+                    "HEIC source file does not exist."
+                )
+            }
+
+            val bitmap = ImageDecoder.decodeBitmap(
+                ImageDecoder.createSource(inputFile)
+            ) { decoder, _, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            }
+
+            Log.d(
+                "VelocityHEIC",
+                "Decoded successfully: ${bitmap.width}x${bitmap.height}"
+            )
+
+            try {
+                val pngFile = File.createTempFile(
+                    "velocity_heic_",
+                    ".png",
+                    cacheDir
+                )
+
+                outputFile = pngFile
+
+                FileOutputStream(pngFile).use { stream ->
+                    if (!bitmap.compress(
+                        Bitmap.CompressFormat.PNG,
+                        100,
+                        stream
+                    )) {
+                        throw IllegalStateException(
+                            "Failed to encode HEIC as PNG."
+                        )
+                    }
+                }
+
+                Log.d(
+                    "VelocityHEIC",
+                    "PNG successfully created: ${pngFile.absolutePath}"
+                )
+
+                runOnUiThread {
+                    result.success(pngFile.absolutePath)
+                }
+            } finally {
+                bitmap.recycle()
+            }
+
+        } catch (e: Exception) {
+            Log.e("VelocityHEIC", "Native decoding failed", e)
+
+            outputFile?.delete()
+
+            runOnUiThread {
+                result.error(
+                    "HEIC_DECODE_FAILED",
+                    e.message ?: "Unable to decode HEIC image.",
+                    null
+                )
+            }
+        }
+    }.start()
 }
 }

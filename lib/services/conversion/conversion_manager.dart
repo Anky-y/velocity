@@ -201,7 +201,9 @@ class ImageProcessingEngine {
 
     // 1. Read the input file bytes (Async I/O - perfectly safe for the main thread)
     onProgress?.call(0.1);
-    final List<int> fileBytes = await sourceFile.readAsBytes();
+    final List<int> fileBytes = fromExtension.toLowerCase() == 'heic'
+        ? await ImageConverters.decodeHeicToPngBytes(filePath)
+        : await sourceFile.readAsBytes();
     onProgress?.call(0.3);
 
     // 2. Offload the heavy CPU work to the isolate

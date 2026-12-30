@@ -10,6 +10,7 @@ import 'package:syncfusion_flutter_pdf/pdf.dart' as sf_pdf;
 import 'package:markdown/markdown.dart' as md;
 import 'package:path/path.dart' as p;
 import 'package:velocity/data/format_registry.dart';
+import 'package:velocity/services/conversion/image_converters.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:flutter_native_html_to_pdf/flutter_native_html_to_pdf.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
@@ -1744,8 +1745,12 @@ class DocumentConverters {
       onProgress?.call(0.1);
 
       final File imageFile = File(inputPath);
-      final imageBytes = await imageFile.readAsBytes();
-
+      final Uint8List imageBytes =
+          p.extension(inputPath).toLowerCase() == '.heic'
+          ? Uint8List.fromList(
+              await ImageConverters.decodeHeicToPngBytes(inputPath),
+            )
+          : await imageFile.readAsBytes();
       onProgress?.call(0.3);
 
       // Decode all frames/pages.
