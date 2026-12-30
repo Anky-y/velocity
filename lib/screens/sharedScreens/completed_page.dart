@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:velocity/data/format_registry.dart';
+import 'package:velocity/data/conversion_format_registry.dart';
 import 'package:velocity/models/operation_failure.dart';
 import 'package:velocity/services/recent_file_service.dart';
 import 'package:velocity/models/file_operation_model.dart';

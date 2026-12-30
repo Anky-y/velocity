@@ -4,7 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:velocity/models/file_operation_model.dart';
 import 'package:velocity/screens/configScreens/conversion_config_page.dart';
 import 'package:velocity/screens/mainScreens/home_page.dart';
-import 'package:velocity/data/format_registry.dart';
+import 'package:velocity/data/conversion_format_registry.dart';
 
 class FilePickerPage extends StatefulWidget {
   final String title;
@@ -13,6 +13,7 @@ class FilePickerPage extends StatefulWidget {
   final bool allowAnyFile;
   final bool allowMultiple;
   final List<String>? allowedExtensions;
+  final Map<String, List<String>>? supportedFormatGroups;
 
   const FilePickerPage({
     super.key,
@@ -22,6 +23,7 @@ class FilePickerPage extends StatefulWidget {
     this.allowAnyFile = false,
     this.allowMultiple = true,
     this.allowedExtensions,
+    this.supportedFormatGroups,
   });
 
   @override
@@ -67,6 +69,7 @@ class _FilePickerPageState extends State<FilePickerPage> {
                     style: Theme.of(context).textTheme.bodyLarge,
                   ),
                 ),
+                _buildSupportedFormats(),
                 Expanded(
                   child: RepaintBoundary(
                     child: GestureDetector(
@@ -267,6 +270,64 @@ class _FilePickerPageState extends State<FilePickerPage> {
         ],
       ),
       bottomNavigationBar: bottomNavBar(context, 0),
+    );
+  }
+
+  Widget _buildSupportedFormats() {
+    if (widget.supportedFormatGroups == null) {
+      return const SizedBox.shrink();
+    }
+
+    return TextButton.icon(
+      onPressed: () => _showSupportedFormats(),
+      icon: const Icon(Icons.info_outline, size: 16),
+      label: const Text('Supported formats'),
+      style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+    );
+  }
+
+  void _showSupportedFormats() {
+    showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      builder: (context) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Supported formats',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 20),
+
+                ...widget.supportedFormatGroups!.entries.map((entry) {
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          entry.key,
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          entry.value.map((e) => e.toUpperCase()).join(' · '),
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                      ],
+                    ),
+                  );
+                }),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

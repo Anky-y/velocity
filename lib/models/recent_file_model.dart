@@ -1,4 +1,4 @@
-import 'package:velocity/data/format_registry.dart';
+import 'package:velocity/data/conversion_format_registry.dart';
 
 class RecentFile {
   final String id;

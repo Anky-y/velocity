@@ -1,7 +1,8 @@
 import 'dart:io';
 import 'package:flutter/widgets.dart';
 import 'package:path/path.dart' as p;
-import 'package:velocity/data/format_registry.dart';
+import 'package:velocity/data/compression_format_registry.dart';
+import 'package:velocity/data/conversion_format_registry.dart';
 import 'image_compressors.dart';
 import 'video_compressors.dart';
 import 'audio_compressors.dart';
@@ -30,8 +31,15 @@ class CompressionManager {
     required String pdfDownscaleDpi,
     required bool pdfRemoveMetadata,
   }) async {
-    final cleanExt = extension.toLowerCase().trim();
-    final category = FormatRegistry.extensionToCategory[cleanExt] ?? 'image';
+    final cleanExt = extension.toLowerCase().replaceFirst('.', '').trim();
+
+    final category = CompressionFormatRegistry.getCategory(cleanExt);
+
+    if (category == null) {
+      throw UnsupportedError(
+        'Compression is not supported for .$cleanExt files.',
+      );
+    }
 
     // 1. Establish the target output cache path preserving the original extension identity
     final tempDir = await getTemporaryDirectory();
@@ -47,51 +55,53 @@ class CompressionManager {
     debugPrint("Identified Format Category: $category");
 
     // 2. Route Documents (PDF, docx, etc.)
-    if (category == 'document' || cleanExt == 'pdf') {
-      return await DocumentCompressors.compressDocumentFormat(
-        filePath: filePath,
-        outputPath: outputPath,
-        extension: cleanExt,
-        rasterQuality: pdfImageQuality.toInt(),
-        downscaleDpi: pdfDownscaleDpi,
-        stripMetadata: pdfRemoveMetadata,
-        onProgress: onProgress,
-      );
-    }
+    switch (category) {
+      case 'Images':
+        return ImageCompressors.compressImageFormat(
+          filePath: filePath,
+          outputPath: outputPath,
+          extension: cleanExt,
+          quality: imageQuality.toInt(),
+          onProgress: onProgress,
+        );
 
-    // 3. Route Images (PNG, JPEG, WebP, etc.)
-    if (category == 'image') {
-      return await ImageCompressors.compressImageFormat(
-        filePath: filePath,
-        outputPath: outputPath,
-        extension: cleanExt,
-        quality: imageQuality.toInt(),
-        onProgress: onProgress,
-      );
-    }
+      case 'Videos':
+        return VideoCompressors.compressVideo(
+          inputPath: filePath,
+          outputPath: outputPath,
+          extension: cleanExt,
+          crf: videoQuality.toInt(),
+          resolution: videoResolution,
+          frameRate: videoFrameRate,
+          audioBitrate: videoAudioQuality,
+          onProgress: onProgress,
+        );
 
-    // 4. Route Videos (MP4, WebM, MOV, etc.)
-    if (category == 'video') {
-      return await VideoCompressors.compressVideo(
-        inputPath: filePath,
-        outputPath: outputPath,
-        extension: cleanExt,
-        crf: videoQuality.toInt(),
-        resolution: videoResolution,
-        frameRate: videoFrameRate,
-        audioBitrate: videoAudioQuality,
-        onProgress: onProgress,
-      );
-    }
+      case 'Audio':
+        return AudioCompressors.compressAudio(
+          inputPath: filePath,
+          outputPath: outputPath,
+          bitrate: audioBitrate,
+          sampleRate: audioSampleRate,
+          channels: audioChannels,
+          onProgress: onProgress,
+        );
 
-    // 5. Route Pure Audio Channels (MP3, WAV, M4A, etc.)
-    return await AudioCompressors.compressAudio(
-      inputPath: filePath,
-      outputPath: outputPath,
-      bitrate: audioBitrate,
-      sampleRate: audioSampleRate,
-      channels: audioChannels,
-      onProgress: onProgress,
-    );
+      case 'Documents':
+        return DocumentCompressors.compressDocumentFormat(
+          filePath: filePath,
+          outputPath: outputPath,
+          extension: cleanExt,
+          rasterQuality: pdfImageQuality.toInt(),
+          downscaleDpi: pdfDownscaleDpi,
+          stripMetadata: pdfRemoveMetadata,
+          onProgress: onProgress,
+        );
+
+      default:
+        throw UnsupportedError(
+          'Compression is not supported for .$cleanExt files.',
+        );
+    }
   }
 }

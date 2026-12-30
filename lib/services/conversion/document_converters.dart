@@ -9,7 +9,7 @@ import 'package:excel_plus/excel_plus.dart' as pkg_excel;
 import 'package:syncfusion_flutter_pdf/pdf.dart' as sf_pdf;
 import 'package:markdown/markdown.dart' as md;
 import 'package:path/path.dart' as p;
-import 'package:velocity/data/format_registry.dart';
+import 'package:velocity/data/conversion_format_registry.dart';
 import 'package:velocity/services/conversion/image_converters.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:flutter_native_html_to_pdf/flutter_native_html_to_pdf.dart';

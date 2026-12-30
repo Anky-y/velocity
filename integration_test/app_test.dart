@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:velocity/data/format_registry.dart';
+import 'package:velocity/data/conversion_format_registry.dart';
 import 'package:velocity/services/conversion/conversion_manager.dart';
 
 void main() {

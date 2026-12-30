@@ -8,7 +8,7 @@ import 'package:ffmpeg_kit_flutter_new/ffmpeg_kit.dart';
 import 'package:ffmpeg_kit_flutter_new/return_code.dart';
 import 'dart:typed_data';
 
-import 'package:velocity/data/format_registry.dart';
+import 'package:velocity/data/conversion_format_registry.dart';
 import 'package:velocity/services/conversion/conversion_manager.dart';
 import 'package:velocity/services/compression/compression_manager.dart';
 

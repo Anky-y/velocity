@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:velocity/data/format_registry.dart';
+import 'package:velocity/data/conversion_format_registry.dart';
 
 class FormatSelectorButton extends StatefulWidget {
   final String? singleExtension;       // Pass this for single file mode

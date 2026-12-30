@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:velocity/widgets/format_selector.dart';
 import 'package:velocity/core/helper/util.dart';
-import 'package:velocity/data/format_registry.dart';
+import 'package:velocity/data/conversion_format_registry.dart';
 import 'package:velocity/models/file_operation_model.dart';
 import 'package:velocity/screens/sharedScreens/progress_page.dart';
 import 'package:velocity/services/conversion/conversion_manager.dart';

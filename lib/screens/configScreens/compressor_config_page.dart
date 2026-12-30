@@ -1,7 +1,8 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:velocity/core/helper/util.dart';
-import 'package:velocity/data/format_registry.dart';
+import 'package:velocity/data/compression_format_registry.dart';
+import 'package:velocity/data/conversion_format_registry.dart';
 import 'package:velocity/models/file_operation_model.dart';
 import 'package:velocity/screens/sharedScreens/progress_page.dart';
 import 'package:velocity/screens/sharedScreens/completed_page.dart';
@@ -54,38 +55,12 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
     _activeOperations = [];
     _skippedOperations = [];
 
-    for (var op in widget.operations) {
-      final ext = op.originalExtension.toLowerCase();
-
-      // Look up the category safely without using getMediaType to prevent null crashes
-      final category = FormatRegistry.extensionToCategory[ext];
-
-      if (category == 'image' || category == 'video' || category == 'audio') {
-        // These entire categories are supported for compression
-        _activeOperations.add(op);
-      } else if (category == 'document' && ext == 'pdf') {
-        // If it's a document, ONLY accept it if it's explicitly a PDF
+    for (final op in widget.operations) {
+      if (CompressionFormatRegistry.isSupported(op.originalExtension)) {
         _activeOperations.add(op);
       } else {
-        // Everything else (docx, txt, or completely unknown formats) gets skipped
         _skippedOperations.add(op);
       }
-    }
-
-    // Display a post-frame notice if any files were omitted
-    if (_skippedOperations.isNotEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                'Skipped ${_skippedOperations.length} unsupported file(s) for compression.',
-              ),
-              behavior: SnackBarBehavior.floating,
-            ),
-          );
-        }
-      });
     }
   }
 
