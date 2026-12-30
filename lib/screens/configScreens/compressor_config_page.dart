@@ -34,8 +34,6 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
   // --- VIDEO SETTINGS ---
   String videoResolution = 'Original';
   double videoQuality = 23; // Common default for CRF
-  String videoFrameRate = 'Keep Original';
-  String videoAudioQuality = 'Keep';
 
   // --- AUDIO SETTINGS ---
   String audioBitrate = '192 kbps';
@@ -123,8 +121,6 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
       // Video settings
       videoQuality: videoQuality,
       videoResolution: videoResolution,
-      videoFrameRate: videoFrameRate,
-      videoAudioQuality: videoAudioQuality,
 
       // Audio settings
       audioBitrate: audioBitrate,
@@ -166,6 +162,31 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
   }
 
   Widget _audioInfo(String message) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 8, bottom: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            Icons.info_outline,
+            size: 16,
+            color: Theme.of(context).colorScheme.secondary,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(height: 1.4),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _videoInfo(String message) {
     return Padding(
       padding: const EdgeInsets.only(top: 8, bottom: 10),
       child: Row(
@@ -707,15 +728,18 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
   List<Widget> _buildVideoConfig() {
     return [
       _dropdownRow(
-        'Resolution Target',
+        'Maximum Resolution',
         videoResolution,
         ['Original', '1080p', '720p', '480p'],
         (val) {
-          if (val != null) setState(() => videoResolution = val);
+          if (val != null) {
+            setState(() => videoResolution = val);
+          }
         },
       ),
+
       _sliderRow(
-        'Video CRF / Quality',
+        'Video Quality',
         videoQuality,
         1,
         51,
@@ -724,21 +748,14 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
           setState(() => videoQuality = val);
         },
       ),
-      _dropdownRow(
-        'Frame Rate Control',
-        videoFrameRate,
-        ['Keep Original', '30 FPS', '60 FPS'],
-        (val) {
-          if (val != null) setState(() => videoFrameRate = val);
-        },
-      ),
-      _dropdownRow(
-        'Audio Bitrate',
-        videoAudioQuality,
-        ['Keep', '320 kbps', '192 kbps', '128 kbps'],
-        (val) {
-          if (val != null) setState(() => videoAudioQuality = val);
-        },
+
+      _videoInfo(
+        'Lower CRF means higher quality and larger files. '
+        'Resolution is a maximum limit, so smaller videos are never enlarged. '
+        'Original frame timing is retained. Audio tracks are copied when '
+        'compatible with the container, otherwise they are re-encoded '
+        'automatically. Compatible embedded subtitles and MKV attachments '
+        'are retained.',
       ),
     ];
   }

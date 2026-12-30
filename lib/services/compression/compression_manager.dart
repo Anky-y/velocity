@@ -27,8 +27,6 @@ class CompressionManager {
     // Video settings
     required double videoQuality,
     required String videoResolution,
-    required String videoFrameRate,
-    required String videoAudioQuality,
 
     // Audio settings
     required String audioBitrate,
@@ -144,18 +142,16 @@ class CompressionManager {
           );
           break;
 
-        case 'Videos':
-          compressedFile = await VideoCompressors.compressVideo(
-            inputPath: filePath,
-            outputPath: outputPath,
-            extension: cleanExt,
-            crf: videoQuality.toInt(),
-            resolution: videoResolution,
-            frameRate: videoFrameRate,
-            audioBitrate: videoAudioQuality,
-            onProgress: onProgress,
-          );
-          break;
+case 'Videos':
+  compressedFile = await VideoCompressors.compressVideo(
+    inputPath: filePath,
+    outputPath: outputPath,
+    extension: cleanExt,
+    crf: videoQuality.toInt(),
+    resolution: videoResolution,
+    onProgress: onProgress,
+  );
+  break;
 
         case 'Audio':
           compressedFile = await AudioCompressors.compressAudio(
