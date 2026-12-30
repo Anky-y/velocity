@@ -34,7 +34,8 @@ class CompressionManager {
     required String audioBitrate,
     required String audioSampleRate,
     required String audioChannels,
-
+    required String audioFlacCompressionLevel,
+    required String audioWavEncoding,
     // PDF settings
     required double pdfImageQuality,
     required String pdfDownscaleDpi,
@@ -160,9 +161,12 @@ class CompressionManager {
           compressedFile = await AudioCompressors.compressAudio(
             inputPath: filePath,
             outputPath: outputPath,
+            extension: cleanExt,
             bitrate: audioBitrate,
             sampleRate: audioSampleRate,
             channels: audioChannels,
+            flacCompressionLevel: audioFlacCompressionLevel,
+            wavEncoding: audioWavEncoding,
             onProgress: onProgress,
           );
           break;

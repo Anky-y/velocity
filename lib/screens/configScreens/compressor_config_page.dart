@@ -40,7 +40,10 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
   // --- AUDIO SETTINGS ---
   String audioBitrate = '192 kbps';
   String audioSampleRate = 'Keep';
-  String audioChannels = 'Stereo';
+  String audioChannels = 'Keep';
+
+  String audioFlacCompressionLevel = '5';
+  String audioWavEncoding = 'PCM';
 
   // --- PDF SETTINGS ---
   double pdfImageQuality = 60;
@@ -127,6 +130,8 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
       audioBitrate: audioBitrate,
       audioSampleRate: audioSampleRate,
       audioChannels: audioChannels,
+      audioFlacCompressionLevel: audioFlacCompressionLevel,
+      audioWavEncoding: audioWavEncoding,
 
       // PDF settings
       pdfImageQuality: pdfImageQuality,
@@ -160,6 +165,31 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
     return outputFile;
   }
 
+  Widget _audioInfo(String message) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 8, bottom: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            Icons.info_outline,
+            size: 16,
+            color: Theme.of(context).colorScheme.secondary,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(height: 1.4),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   // Automatically aligns internal adjustments when macro global profile shifts
   void _applyProfilePresets(String profile) {
     switch (profile) {
@@ -169,7 +199,6 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
         pdfImageQuality = 85;
         audioBitrate = '320 kbps';
         audioSampleRate = 'Keep';
-        audioChannels = 'Stereo';
         break;
       case 'Balanced':
         imageQuality = 75;
@@ -177,7 +206,6 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
         pdfImageQuality = 60;
         audioBitrate = '192 kbps';
         audioSampleRate = 'Keep';
-        audioChannels = 'Stereo';
         break;
       case 'Maximum Compression':
         imageQuality = 50;
@@ -185,8 +213,6 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
         pdfImageQuality = 40;
         audioBitrate = '96 kbps';
         audioSampleRate = 'Keep';
-        audioChannels =
-            'Mono'; // Drops down to Mono to maximize storage savings
         break;
     }
   }
@@ -652,6 +678,7 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
 
     return widgets;
   }
+
   Widget _imageInfo(String message) {
     return Padding(
       padding: const EdgeInsets.only(top: 8, bottom: 10),
@@ -717,27 +744,107 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
   }
 
   List<Widget> _buildAudioConfig() {
-    return [
-      _dropdownRow(
-        'Target Bitrate',
-        audioBitrate,
-        ['320 kbps', '256 kbps', '192 kbps', '128 kbps', '96 kbps'],
-        (val) {
-          if (val != null) setState(() => audioBitrate = val);
-        },
-      ),
+    final extensions = _activeOperations
+        .map((op) => op.originalExtension.toLowerCase().trim())
+        .where((ext) => CompressionFormatRegistry.getCategory(ext) == 'Audio')
+        .toSet();
+
+    const lossyFormats = {'mp3', 'm4a', 'ogg'};
+
+    final hasLossyAudio = extensions.any(lossyFormats.contains);
+    final hasFlac = extensions.contains('flac');
+    final hasWav = extensions.contains('wav');
+
+    final widgets = <Widget>[];
+
+    if (hasLossyAudio) {
+      widgets.add(
+        _dropdownRow(
+          'Target Bitrate',
+          audioBitrate,
+          ['320 kbps', '256 kbps', '192 kbps', '128 kbps', '96 kbps'],
+          (val) {
+            if (val != null) {
+              setState(() => audioBitrate = val);
+            }
+          },
+        ),
+      );
+
+      widgets.add(
+        _audioInfo(
+          'Bitrate applies to MP3, M4A and OGG. It does not apply to FLAC or WAV.',
+        ),
+      );
+    }
+
+    if (hasFlac) {
+      widgets.add(
+        _dropdownRow(
+          'FLAC Compression Level',
+          audioFlacCompressionLevel,
+          ['0', '5', '8', '12'],
+          (val) {
+            if (val != null) {
+              setState(() => audioFlacCompressionLevel = val);
+            }
+          },
+        ),
+      );
+
+      widgets.add(
+        _audioInfo(
+          'FLAC is lossless. Higher levels use more processing but may produce '
+          'slightly smaller files. They do not reduce audio quality.',
+        ),
+      );
+    }
+
+    if (hasWav) {
+      widgets.add(
+        _dropdownRow('WAV Encoding', audioWavEncoding, ['PCM', 'ADPCM'], (val) {
+          if (val != null) {
+            setState(() => audioWavEncoding = val);
+          }
+        }),
+      );
+
+      widgets.add(
+        _audioInfo(
+          'PCM preserves the original PCM encoding where possible and may not '
+          'reduce file size. ADPCM is lossy but can produce considerably '
+          'smaller WAV files.',
+        ),
+      );
+    }
+
+    widgets.add(
       _dropdownRow(
         'Sample Rate',
         audioSampleRate,
         ['Keep', '48kHz', '44.1kHz'],
         (val) {
-          if (val != null) setState(() => audioSampleRate = val);
+          if (val != null) {
+            setState(() => audioSampleRate = val);
+          }
         },
       ),
-      _dropdownRow('Audio Channels', audioChannels, ['Stereo', 'Mono'], (val) {
-        if (val != null) setState(() => audioChannels = val);
-      }),
-    ];
+    );
+
+    widgets.add(
+      _dropdownRow(
+        'Audio Channels',
+        audioChannels,
+        ['Keep', 'Stereo', 'Mono'],
+        (val) {
+          if (val != null) {
+            setState(() => audioChannels = val);
+          }
+        },
+      ),
+    );
+
+    return widgets;
   }
 
   List<Widget> _buildPdfConfig() {
