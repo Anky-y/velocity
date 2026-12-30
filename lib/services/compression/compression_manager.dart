@@ -17,6 +17,7 @@ class CompressionManager {
     // Image UI Configuration States
     required double imageQuality,
     required String imageResize,
+    required bool imagePreserveMetadata,
     // Video UI Configuration States
     required double videoQuality,
     required String videoResolution,
@@ -63,6 +64,8 @@ class CompressionManager {
           extension: cleanExt,
           quality: imageQuality.toInt(),
           onProgress: onProgress,
+          resizeStrategy: imageResize,
+          preserveMetadata: imagePreserveMetadata,
         );
 
       case 'Videos':

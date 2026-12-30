@@ -110,7 +110,7 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
       // --- Image Settings ---
       imageQuality: imageQuality,
       imageResize: imageResize,
-
+      imagePreserveMetadata: imagePreserveMetadata,
       // --- Video Settings ---
       videoQuality: videoQuality,
       videoResolution: videoResolution,
@@ -183,7 +183,10 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
               Expanded(
                 child: CustomScrollView(
                   slivers: [
-                    // --- GLOBAL COMPRESSION PROFILE CARD ---
+                    if (_skippedOperations.isNotEmpty) ...[
+                      SliverToBoxAdapter(child: _buildSkippedFilesNotice()),
+                      const SliverToBoxAdapter(child: SizedBox(height: 12)),
+                    ],
                     SliverToBoxAdapter(
                       child: Container(
                         padding: const EdgeInsets.symmetric(
@@ -419,6 +422,47 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
     ];
   }
 
+  Widget _buildSkippedFilesNotice() {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return Card(
+      margin: EdgeInsets.zero,
+      color: colorScheme.surfaceContainerLow,
+      child: ExpansionTile(
+        leading: Icon(Icons.info_outline, color: colorScheme.tertiary),
+        title: Text(
+          '${_skippedOperations.length} unsupported '
+          'file${_skippedOperations.length == 1 ? '' : 's'} skipped',
+          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+        ),
+        subtitle: const Text(
+          'These files will not be compressed. Your originals are untouched.',
+        ),
+        tilePadding: const EdgeInsets.symmetric(horizontal: 16),
+        childrenPadding: const EdgeInsets.only(bottom: 8),
+        children: _skippedOperations.map((operation) {
+          final extension = operation.originalExtension.trim();
+
+          return ListTile(
+            dense: true,
+            leading: const Icon(Icons.insert_drive_file_outlined, size: 20),
+            title: Text(
+              operation.file.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            trailing: Text(
+              extension.isEmpty
+                  ? 'Unknown format'
+                  : '.${extension.toUpperCase()}',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
   Widget _customExpansionTile({
     required String title,
     required List<Widget> children,
@@ -448,14 +492,11 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
       ) {
         setState(() => imageQuality = val);
       }),
-      _dropdownRow(
-        'Resize Strategy',
-        imageResize,
-        ['Original', '75%', '50%', 'Custom'],
-        (val) {
-          if (val != null) setState(() => imageResize = val);
-        },
-      ),
+      _dropdownRow('Resize Strategy', imageResize, ['Original', '75%', '50%'], (
+        val,
+      ) {
+        if (val != null) setState(() => imageResize = val);
+      }),
       _toggleRow('Preserve Image Metadata', imagePreserveMetadata, (val) {
         setState(() => imagePreserveMetadata = val);
       }),

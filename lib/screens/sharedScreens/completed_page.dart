@@ -96,12 +96,31 @@ class ConversionCompletedPage extends StatelessWidget {
     }
   }
 
+  String _formatFileSize(int bytes) {
+    if (bytes < 1024) {
+      return '$bytes B';
+    }
+
+    if (bytes < 1024 * 1024) {
+      final kb = bytes / 1024;
+      return '${kb.toStringAsFixed(kb < 10 ? 2 : 1)} KB';
+    }
+
+    if (bytes < 1024 * 1024 * 1024) {
+      final mb = bytes / (1024 * 1024);
+      return '${mb.toStringAsFixed(mb < 10 ? 2 : 1)} MB';
+    }
+
+    final gb = bytes / (1024 * 1024 * 1024);
+    return '${gb.toStringAsFixed(2)} GB';
+  }
+
   Widget _buildSuccessfulFileRow(BuildContext context, FileOperationItem item) {
-    final newSizeInMB = (item.file.size / (1024 * 1024)).toStringAsFixed(1);
+    final newSize = _formatFileSize(item.file.size);
 
     final sizeDisplay = item.originalSize != null
-        ? "${(item.originalSize! / (1024 * 1024)).toStringAsFixed(1)} MB → $newSizeInMB MB"
-        : "$newSizeInMB MB";
+        ? "${_formatFileSize(item.originalSize!)} → $newSize"
+        : newSize;
 
     final subtitle = item.isCompression
         ? "${item.originalExtension.toUpperCase()} · $sizeDisplay"
