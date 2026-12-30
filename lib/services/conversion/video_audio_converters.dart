@@ -1,11 +1,14 @@
 import 'dart:async';
 import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:ffmpeg_kit_flutter_new/ffmpeg_kit.dart';
 import 'package:ffmpeg_kit_flutter_new/ffprobe_kit.dart';
 import 'package:ffmpeg_kit_flutter_new/return_code.dart';
 import 'package:ffmpeg_kit_flutter_new/ffmpeg_kit_config.dart';
-import 'package:velocity/models/operation_failure.dart'; // 🚀 IMPORT THIS FOR STABLE STATS
+
+import 'package:velocity/models/operation_failure.dart';
+import 'package:velocity/models/operation_cancellation.dart';
 
 class VideoAudioConverters {
   static Future<File> convertVideoAudioFormat({
@@ -14,30 +17,27 @@ class VideoAudioConverters {
     required String command,
     void Function(double progress)? onProgress,
     bool requiresAudioStream = false,
-
+    OperationCancellationToken? cancellationToken,
   }) async {
+    cancellationToken?.throwIfCancelled();
+
     final completer = Completer<File>();
 
-    // Wrap the passed progress function with a loud print statement
-    void wrappedOnProgress(double val) {
-      debugPrint('📢 ONPROGRESS() CALLED WITH VALUE: ${(val * 100).toStringAsFixed(1)}%');
-      if (onProgress != null) {
-        onProgress(val);
-      }
+    void wrappedOnProgress(double value) {
+      if (cancellationToken?.isCancelled ?? false) return;
+
+      onProgress?.call(value);
     }
 
-    debugPrint('\n====================================================');
-    debugPrint('🚀 STARTING FFMPEG CONVERSION PIPELINE');
-    debugPrint('📁 INPUT PATH: $inputPath');
-    debugPrint('💻 COMMAND: $command');
-    debugPrint('====================================================\n');
-
-    // 1. Fetch the total duration
-// 1. Inspect the source and fetch its duration.
-    double totalDuration = 0.0;
+    double totalDuration = 0;
 
     try {
+      cancellationToken?.throwIfCancelled();
+
       final session = await FFprobeKit.getMediaInformation(inputPath);
+
+      cancellationToken?.throwIfCancelled();
+
       final info = session.getMediaInformation();
 
       if (requiresAudioStream) {
@@ -66,23 +66,21 @@ class VideoAudioConverters {
             ),
           );
         }
-
-        debugPrint('Audio stream successfully validated.');
       }
 
-      final durationStr = info?.getDuration();
+      final durationString = info?.getDuration();
 
-      if (durationStr != null) {
-        totalDuration = double.tryParse(durationStr) ?? 0.0;
-
-        debugPrint('Duration calculated: $totalDuration seconds');
-      } else {
-        debugPrint('FFprobe returned no duration information.');
+      if (durationString != null) {
+        totalDuration = double.tryParse(durationString) ?? 0;
       }
+    } on OperationCancelledException {
+      rethrow;
     } on OperationFailureException {
       rethrow;
-    } catch (e) {
-      debugPrint('FFprobe inspection failed: $e');
+    } catch (error) {
+      if (cancellationToken?.isCancelled ?? false) {
+        throw const OperationCancelledException();
+      }
 
       if (requiresAudioStream) {
         throw OperationFailureException(
@@ -90,56 +88,94 @@ class VideoAudioConverters {
             category: OperationFailureCategory.source,
             code: 'source_probe_failed',
             message: "Couldn't inspect this file.",
-            technicalDetails: e.toString(),
+            technicalDetails: error.toString(),
           ),
         );
       }
     }
 
-    // 2. Enable global statistics monitoring explicitly
-    if (totalDuration > 0.0) {
+    cancellationToken?.throwIfCancelled();
+
+    if (totalDuration > 0) {
       FFmpegKitConfig.enableStatisticsCallback((statistics) {
-        final timeInMs = statistics.getTime(); 
-        if (timeInMs > 0) {
-          final currentSeconds = timeInMs / 1000.0;
-          double progress = currentSeconds / totalDuration;
-          
-          debugPrint('🔄 STATS ENGINE DETECTED -> RAW TIME: $timeInMs ms | EMITTING PROGRESS');
-          
-          if (progress > 0.99) progress = 0.99;
-          if (progress < 0.01) progress = 0.01;
-          
-          wrappedOnProgress(progress);
-        }
+        if (cancellationToken?.isCancelled ?? false) return;
+
+        final timeInMs = statistics.getTime();
+
+        if (timeInMs <= 0) return;
+
+        final currentSeconds = timeInMs / 1000.0;
+
+        final progress = (currentSeconds / totalDuration)
+            .clamp(0.01, 0.99)
+            .toDouble();
+
+        wrappedOnProgress(progress);
       });
     }
 
-    // 3. Execute FFmpeg
-    await FFmpegKit.executeAsync(
-      command,
-      // --- COMPLETION CALLBACK ---
-      (session) async {
-        // Disable the global statistics callback when finished to avoid leaks
-        FFmpegKitConfig.enableStatisticsCallback(null);
+    void disableStatistics() {
+      FFmpegKitConfig.enableStatisticsCallback(null);
+    }
 
-        final returnCode = await session.getReturnCode();
-        if (ReturnCode.isSuccess(returnCode)) {
-          debugPrint('✅ FFMPEG SUCCESS! SNAPPING PROGRESS TO 100%');
-          wrappedOnProgress(1.0); 
-          completer.complete(File(outputPath));
-        } else {
-          final logs = await session.getAllLogsAsString();
-          debugPrint('❌ CRITICAL: FFMPEG FAILED!');
-          debugPrint('❌ LOGS: $logs');
-          completer.completeError(Exception("FFmpeg failed: $logs"));
-        }
-      },
-      // --- LOG CALLBACK ---
-      null, 
-      // --- LOCAL STATISTICS CALLBACK ---
-      null,
-    );
+    try {
+      final session = await FFmpegKit.executeAsync(
+        command,
+        (completedSession) async {
+          if (completer.isCompleted) return;
 
-    return completer.future;
+          disableStatistics();
+
+          if (cancellationToken?.isCancelled ?? false) {
+            completer.completeError(const OperationCancelledException());
+            return;
+          }
+
+          final returnCode = await completedSession.getReturnCode();
+
+          if (cancellationToken?.isCancelled ?? false) {
+            completer.completeError(const OperationCancelledException());
+            return;
+          }
+
+          if (ReturnCode.isSuccess(returnCode)) {
+            wrappedOnProgress(1.0);
+            completer.complete(File(outputPath));
+          } else {
+            final logs = await completedSession.getAllLogsAsString();
+
+            completer.completeError(Exception('FFmpeg failed: $logs'));
+          }
+        },
+        null,
+        null,
+      );
+
+      void cancelSession() {
+        FFmpegKit.cancel(session.getSessionId());
+      }
+
+      cancellationToken?.registerCancelHandler(cancelSession);
+
+      // Handles cancellation between session creation and registration.
+      if (cancellationToken?.isCancelled ?? false) {
+        cancelSession();
+      }
+
+      try {
+        return await completer.future;
+      } finally {
+        cancellationToken?.unregisterCancelHandler(cancelSession);
+        disableStatistics();
+      }
+    } catch (error) {
+      disableStatistics();
+
+      if (cancellationToken?.isCancelled ?? false) {
+        throw const OperationCancelledException();
+      }
+
+      rethrow;
+    }
   }
 }

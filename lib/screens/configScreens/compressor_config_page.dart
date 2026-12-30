@@ -5,6 +5,7 @@ import 'package:velocity/data/compression_format_registry.dart';
 import 'package:velocity/data/conversion_format_registry.dart';
 import 'package:velocity/models/compression_outcome.dart';
 import 'package:velocity/models/file_operation_model.dart';
+import 'package:velocity/models/operation_cancellation.dart';
 import 'package:velocity/models/operation_failure.dart';
 import 'package:velocity/screens/sharedScreens/progress_page.dart';
 import 'package:velocity/screens/sharedScreens/completed_page.dart';
@@ -87,6 +88,7 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
   Future<File> _executeCompression(
     FileOperationItem operation,
     void Function(double progress) onProgress,
+    OperationCancellationToken cancellationToken,
   ) async {
     final inputPath = operation.file.path;
 
@@ -107,6 +109,7 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
       filePath: inputPath,
       extension: operation.originalExtension,
       onProgress: onProgress,
+      cancellationToken: cancellationToken,
 
       // Image settings
       imageQuality: imageQuality,

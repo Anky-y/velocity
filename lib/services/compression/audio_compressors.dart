@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:ffmpeg_kit_flutter_new/ffprobe_kit.dart';
+import 'package:velocity/models/operation_cancellation.dart';
 
 import 'package:velocity/models/operation_failure.dart';
 import 'package:velocity/services/conversion/video_audio_converters.dart';
@@ -35,7 +36,9 @@ class AudioCompressors {
     required String flacCompressionLevel,
     required String wavEncoding,
     required void Function(double) onProgress,
+    OperationCancellationToken? cancellationToken,
   }) async {
+    cancellationToken?.throwIfCancelled();
     final ext = extension.toLowerCase().replaceFirst('.', '').trim();
 
     const supported = {'mp3', 'm4a', 'ogg', 'flac', 'wav'};
@@ -48,6 +51,7 @@ class AudioCompressors {
 
     final source = await _probe(inputPath, isOutput: false);
 
+    cancellationToken?.throwIfCancelled();
     if (!_matchesContainer(source.format, ext)) {
       throw OperationFailureException(
         OperationFailure(
@@ -227,8 +231,9 @@ class AudioCompressors {
       command: command,
       onProgress: onProgress,
       requiresAudioStream: true,
+      cancellationToken: cancellationToken,
     );
-
+    cancellationToken?.throwIfCancelled();
     final output = File(outputPath);
 
     if (!await output.exists() || await output.length() == 0) {

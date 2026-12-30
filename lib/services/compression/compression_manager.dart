@@ -13,12 +13,14 @@ import 'video_compressors.dart';
 import 'audio_compressors.dart';
 import 'document_compressors.dart';
 
+import 'package:velocity/models/operation_cancellation.dart';
+
 class CompressionManager {
   static Future<CompressionOutcome> execute({
     required String filePath,
     required String extension,
     required void Function(double) onProgress,
-
+    OperationCancellationToken? cancellationToken,
     // Image settings
     required double imageQuality,
     required String imageResize,
@@ -42,6 +44,7 @@ class CompressionManager {
     int sourceSizeBytes = 0;
 
     try {
+      cancellationToken?.throwIfCancelled();
       final cleanExt = extension.toLowerCase().replaceFirst('.', '').trim();
 
       final category = CompressionFormatRegistry.getCategory(cleanExt);
@@ -96,6 +99,8 @@ class CompressionManager {
 
       onProgress(0.05);
 
+      cancellationToken?.throwIfCancelled();
+
       // --------------------------------------------------
       // 3. CREATE UNIQUE WORKSPACE
       // --------------------------------------------------
@@ -122,6 +127,7 @@ class CompressionManager {
       // --------------------------------------------------
       // 4. ROUTE TO FORMAT-SPECIFIC COMPRESSOR
       // --------------------------------------------------
+      cancellationToken?.throwIfCancelled();
 
       late final File compressedFile;
 
@@ -146,6 +152,7 @@ class CompressionManager {
             crf: videoQuality.toInt(),
             resolution: videoResolution,
             onProgress: onProgress,
+            cancellationToken: cancellationToken,
           );
           break;
 
@@ -160,6 +167,7 @@ class CompressionManager {
             flacCompressionLevel: audioFlacCompressionLevel,
             wavEncoding: audioWavEncoding,
             onProgress: onProgress,
+            cancellationToken: cancellationToken,
           );
           break;
 
@@ -181,6 +189,8 @@ class CompressionManager {
             ),
           );
       }
+
+      cancellationToken?.throwIfCancelled();
 
       generatedOutput = compressedFile;
 
@@ -270,10 +280,16 @@ class CompressionManager {
       debugPrint('Compression failed: $error');
       debugPrint('$stackTrace');
 
-      // Never delete the original. Only clean up generated output.
       await _deleteGeneratedOutput(generatedOutput, sourceFile);
-
       await _deleteWorkspace(workspace);
+
+      if (error is OperationCancelledException) {
+        rethrow;
+      }
+
+      if (cancellationToken?.isCancelled ?? false) {
+        throw const OperationCancelledException();
+      }
 
       final failure = error is OperationFailureException
           ? error.failure

@@ -218,19 +218,23 @@ class _FileDetailsPageState extends State<FileDetailsPage> {
                               operations: widget.operations,
                               title: 'Converting',
                               cancelButtonLabel: 'Cancel Conversion',
-                              executeOperation: (operation, onProgress) {
-                                final fileType = FormatRegistry.getMediaType(
-                                  operation.originalExtension,
-                                );
-                                return ConversionManager.execute(
-                                  filePath: operation.file.path!,
-                                  fromExtension: operation.originalExtension,
-                                  targetExtension:
-                                      operation.selectedTargetExtension!,
-                                  fileType: fileType,
-                                  onProgress: onProgress,
-                                );
-                              },
+                              executeOperation:
+                                  (operation, onProgress, cancellationToken) {
+                                    final fileType =
+                                        FormatRegistry.getMediaType(
+                                          operation.originalExtension,
+                                        );
+                                    return ConversionManager.execute(
+                                      filePath: operation.file.path!,
+                                      fromExtension:
+                                          operation.originalExtension,
+                                      targetExtension:
+                                          operation.selectedTargetExtension!,
+                                      fileType: fileType,
+                                      onProgress: onProgress,
+                                      cancellationToken: cancellationToken,
+                                    );
+                                  },
                               completedPageBuilder: (completedOps) =>
                                   ConversionCompletedPage(
                                     operations: completedOps,

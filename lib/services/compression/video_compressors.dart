@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:ffmpeg_kit_flutter_new/ffprobe_kit.dart';
+import 'package:velocity/models/operation_cancellation.dart';
 
 import 'package:velocity/models/operation_failure.dart';
 import 'package:velocity/services/conversion/video_audio_converters.dart';
@@ -79,7 +80,9 @@ class VideoCompressors {
     required int crf,
     required String resolution,
     required void Function(double)? onProgress,
+    OperationCancellationToken? cancellationToken,
   }) async {
+    cancellationToken?.throwIfCancelled();
     final ext = extension.toLowerCase().replaceFirst('.', '').trim();
 
     const supportedExtensions = {'mp4', 'mov', 'webm', 'avi', 'mkv'};
@@ -293,8 +296,9 @@ class VideoCompressors {
       outputPath: outputPath,
       command: command,
       onProgress: onProgress,
+      cancellationToken: cancellationToken,
     );
-
+    cancellationToken?.throwIfCancelled();
     final output = File(outputPath);
 
     if (!await output.exists() || await output.length() <= 0) {

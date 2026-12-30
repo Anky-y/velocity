@@ -7,12 +7,14 @@ import 'package:velocity/data/conversion_format_registry.dart';
 import 'package:velocity/models/file_operation_model.dart';
 import 'package:velocity/models/operation_failure.dart';
 import 'package:velocity/models/compression_outcome.dart';
+import 'package:velocity/models/operation_cancellation.dart';
 
 class ConversionProgressPage extends StatefulWidget {
   final List<FileOperationItem> operations;
   final Future<File> Function(
     FileOperationItem operation,
     void Function(double progress) onProgress,
+    OperationCancellationToken cancellationToken,
   )
   executeOperation;
   final String title;
@@ -37,6 +39,21 @@ class _ConversionProgressPageState extends State<ConversionProgressPage> {
   static const Color _accent = Color(0xFF64FFDA);
   static const Color _background = Color(0xFF121315);
   static const Color _surface = Color(0xFF1E2024);
+  final OperationCancellationToken _cancellationToken =
+      OperationCancellationToken();
+
+  bool _isCancelling = false;
+  bool _wasCancelled = false;
+
+  void _requestCancellation() {
+    if (_isCancelling) return;
+
+    setState(() {
+      _isCancelling = true;
+    });
+
+    _cancellationToken.cancel();
+  }
 
   @override
   void initState() {
@@ -85,6 +102,11 @@ class _ConversionProgressPageState extends State<ConversionProgressPage> {
 
   Future<void> _runOperationPipeline() async {
     for (final operation in widget.operations) {
+      if (_cancellationToken.isCancelled) {
+        _wasCancelled = true;
+        break;
+      }
+
       if (!operation.isReady || operation.file.path == null) {
         debugPrint('Skipping operation: ${operation.file.name}');
         continue;
@@ -96,18 +118,19 @@ class _ConversionProgressPageState extends State<ConversionProgressPage> {
         operation.status = ConversionStatus.processing;
         operation.progress = 0;
         operation.failure = null;
+        operation.compressionOutcome = null;
       });
 
       try {
         final outputFile = await widget.executeOperation(operation, (
           progressValue,
         ) {
-          if (!mounted) return;
+          if (!mounted || _cancellationToken.isCancelled) return;
 
           setState(() {
             operation.progress = progressValue.clamp(0.0, 1.0).toDouble();
           });
-        });
+        }, _cancellationToken);
 
         if (!await outputFile.exists()) {
           throw const OperationFailureException(
@@ -144,7 +167,35 @@ class _ConversionProgressPageState extends State<ConversionProgressPage> {
           operation.status = ConversionStatus.done;
           operation.progress = 1;
         });
+      } on OperationCancelledException {
+        _wasCancelled = true;
+
+        if (!mounted) return;
+
+        setState(() {
+          operation.status = ConversionStatus.pending;
+          operation.progress = 0;
+          operation.failure = null;
+          operation.compressionOutcome = null;
+        });
+
+        break;
       } catch (error, stackTrace) {
+        if (_cancellationToken.isCancelled) {
+          _wasCancelled = true;
+
+          if (!mounted) return;
+
+          setState(() {
+            operation.status = ConversionStatus.pending;
+            operation.progress = 0;
+            operation.failure = null;
+            operation.compressionOutcome = null;
+          });
+
+          break;
+        }
+
         final failure = OperationFailure.fromException(error);
 
         debugPrint('Operation failed: ${operation.file.name}');
@@ -165,7 +216,9 @@ class _ConversionProgressPageState extends State<ConversionProgressPage> {
 
     if (!mounted) return;
 
-    await Future.delayed(const Duration(milliseconds: 500));
+    if (!_wasCancelled) {
+      await Future.delayed(const Duration(milliseconds: 500));
+    }
 
     if (!mounted) return;
 
@@ -176,6 +229,11 @@ class _ConversionProgressPageState extends State<ConversionProgressPage> {
               operation.status == ConversionStatus.failed,
         )
         .toList();
+
+    if (_wasCancelled && finishedOperations.isEmpty) {
+      Navigator.pop(context);
+      return;
+    }
 
     Navigator.pushReplacement(
       context,
@@ -561,15 +619,7 @@ class _ConversionProgressPageState extends State<ConversionProgressPage> {
               child: SizedBox(
                 width: double.infinity,
                 child: OutlinedButton(
-                  onPressed: () {
-                    for (final operation in widget.operations) {
-                      operation.status = ConversionStatus.pending;
-                      operation.progress = 0;
-                      operation.failure = null;
-                    }
-
-                    Navigator.pop(context);
-                  },
+                  onPressed: _isCancelling ? null : _requestCancellation,
                   style: OutlinedButton.styleFrom(
                     foregroundColor: Colors.white,
                     side: const BorderSide(color: Colors.white24),
@@ -578,7 +628,11 @@ class _ConversionProgressPageState extends State<ConversionProgressPage> {
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                  child: Text(widget.cancelButtonLabel),
+                  child: Text(
+                    _isCancelling
+                        ? 'Stopping safely...'
+                        : widget.cancelButtonLabel,
+                  ),
                 ),
               ),
             ),

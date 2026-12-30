@@ -5,6 +5,7 @@ import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
 import 'package:velocity/data/conversion_format_registry.dart';
+import 'package:velocity/models/operation_cancellation.dart';
 import 'package:velocity/models/operation_failure.dart';
 import 'package:velocity/services/conversion/document_converters.dart';
 import 'image_converters.dart';
@@ -18,7 +19,9 @@ class ConversionManager {
     required String targetExtension,
     required String? fileType,
     required void Function(double) onProgress,
+    OperationCancellationToken? cancellationToken,
   }) async {
+    cancellationToken?.throwIfCancelled();
     final cleanFrom = fromExtension.toLowerCase().replaceAll('.', '').trim();
     final cleanTarget = targetExtension
         .toLowerCase()
@@ -83,8 +86,11 @@ class ConversionManager {
         outputPath: outputPath,
         targetExtension: cleanTarget,
         onProgress: onProgress,
+        cancellationToken: cancellationToken,
       );
     }
+
+    cancellationToken?.throwIfCancelled();
 
     // Validate output before reporting success.
     return _validateOutput(convertedFile);
@@ -115,6 +121,7 @@ class ConversionManager {
     required String outputPath,
     required String targetExtension,
     void Function(double progress)? onProgress,
+    OperationCancellationToken? cancellationToken,
   }) async {
     final target = targetExtension.toLowerCase().replaceAll('.', '').trim();
 
@@ -178,6 +185,8 @@ class ConversionManager {
         'ogg',
       }.contains(target),
       onProgress: onProgress,
+      cancellationToken: cancellationToken,
+
     );
   }
 }
