@@ -231,22 +231,71 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
     switch (profile) {
       case 'Maximum Quality':
         imageQuality = 92;
-        videoQuality = 18; // High quality CRF
+        imageResize = 'Original';
+
+        videoResolution = 'Original';
+        videoQuality = 18;
+
         audioBitrate = '320 kbps';
         audioSampleRate = 'Keep';
+        audioChannels = 'Keep';
+        audioFlacCompressionLevel = '5';
+        audioWavEncoding = 'PCM';
         break;
+
       case 'Balanced':
         imageQuality = 75;
-        videoQuality = 23; // Balanced CRF
+        imageResize = 'Original';
+
+        videoResolution = 'Original';
+        videoQuality = 23;
+
         audioBitrate = '192 kbps';
         audioSampleRate = 'Keep';
+        audioChannels = 'Keep';
+        audioFlacCompressionLevel = '5';
+        audioWavEncoding = 'PCM';
         break;
+
       case 'Maximum Compression':
         imageQuality = 50;
-        videoQuality = 28; // Highly compressed CRF
+        imageResize = '75%';
+
+        videoResolution = '720p';
+        videoQuality = 28;
+
         audioBitrate = '96 kbps';
         audioSampleRate = 'Keep';
+        audioChannels = 'Keep';
+        audioFlacCompressionLevel = '12';
+        audioWavEncoding = 'ADPCM';
         break;
+    }
+  }
+
+  String get _profileDescription {
+    switch (compressionProfile) {
+      case 'Maximum Quality':
+        return 'Prioritizes quality and original dimensions. Lossy formats '
+            'are still re-encoded, so some quality loss is possible.';
+
+      case 'Balanced':
+        return 'A practical balance between output quality and file size. '
+            'Original dimensions and audio channels are retained.';
+
+      case 'Maximum Compression':
+        return 'Uses more aggressive quality and size settings. Image and '
+            'video dimensions may be reduced, and WAV uses lossy ADPCM.';
+
+      default:
+        return 'Custom settings. Each format uses only the controls that '
+            'apply to it.';
+    }
+  }
+
+  void _markCustom() {
+    if (compressionProfile != 'Custom') {
+      compressionProfile = 'Custom';
     }
   }
 
@@ -278,70 +327,96 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
                       const SliverToBoxAdapter(child: SizedBox(height: 12)),
                     ],
                     SliverToBoxAdapter(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16.0,
-                          vertical: 12.0,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Theme.of(context).colorScheme.surfaceContainer,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            // Wrapped in Expanded to stop right text overflow entirely
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
+                      child: Card(
+                        margin: EdgeInsets.zero,
+                        color: Theme.of(context).colorScheme.surfaceContainer,
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
                                 children: [
-                                  Text(
-                                    "COMPRESSION PROFILE",
-                                    style: Theme.of(context).textTheme.bodyLarge
-                                        ?.copyWith(fontWeight: FontWeight.bold),
-                                    overflow: TextOverflow.ellipsis,
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'COMPRESSION PRESET',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .labelLarge
+                                              ?.copyWith(
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                        ),
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          '${_activeOperations.length} files in this batch',
+                                          style: Theme.of(
+                                            context,
+                                          ).textTheme.bodySmall,
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    "Preset for ${_activeOperations.length} queued files",
-                                    style: Theme.of(
-                                      context,
-                                    ).textTheme.bodySmall,
-                                    overflow: TextOverflow.ellipsis,
+                                  DropdownButton<String>(
+                                    value: compressionProfile,
+                                    underline: const SizedBox(),
+                                    icon: const Icon(Icons.tune_rounded),
+                                    items: const [
+                                      DropdownMenuItem(
+                                        value: 'Maximum Quality',
+                                        child: Text('Max Quality'),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 'Balanced',
+                                        child: Text('Balanced'),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 'Maximum Compression',
+                                        child: Text('Max Compress'),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 'Custom',
+                                        enabled: false,
+                                        child: Text('Custom'),
+                                      ),
+                                    ],
+                                    onChanged: (value) {
+                                      if (value == null || value == 'Custom')
+                                        return;
+
+                                      setState(() {
+                                        compressionProfile = value;
+                                        _applyProfilePresets(value);
+                                      });
+                                    },
                                   ),
                                 ],
                               ),
-                            ),
-                            const SizedBox(width: 12),
-                            DropdownButton<String>(
-                              value: compressionProfile,
-                              underline: const SizedBox(),
-                              icon: const Icon(Icons.tune_rounded),
-                              items: const [
-                                DropdownMenuItem(
-                                  value: 'Maximum Quality',
-                                  child: Text('Max Quality'),
-                                ),
-                                DropdownMenuItem(
-                                  value: 'Balanced',
-                                  child: Text('Balanced'),
-                                ),
-                                DropdownMenuItem(
-                                  value: 'Maximum Compression',
-                                  child: Text('Max Compress'),
-                                ),
-                              ],
-                              onChanged: (val) {
-                                if (val != null) {
-                                  setState(() {
-                                    compressionProfile = val;
-                                    _applyProfilePresets(val);
-                                  });
-                                }
-                              },
-                            ),
-                          ],
+                              const SizedBox(height: 8),
+                              Text(
+                                _profileDescription,
+                                style: Theme.of(
+                                  context,
+                                ).textTheme.bodySmall?.copyWith(height: 1.4),
+                              ),
+                              const SizedBox(height: 6),
+
+                              Text(
+                                'Settings only affect compatible formats in your batch. '
+                                'Original files are never modified.',
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.secondary,
+                                    ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -484,6 +559,31 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
     );
   }
 
+  Set<String> _extensionsForCategory(String category) {
+    return _activeOperations
+        .map(
+          (operation) => operation.originalExtension
+              .toLowerCase()
+              .replaceFirst('.', '')
+              .trim(),
+        )
+        .where(
+          (extension) =>
+              CompressionFormatRegistry.getCategory(extension) == category,
+        )
+        .toSet();
+  }
+
+  bool _categorySupportsControl(String category, CompressionControl control) {
+    final extensions = _extensionsForCategory(category);
+
+    return extensions.any((extension) {
+      final capabilities = CompressionFormatRegistry.getCapabilities(extension);
+
+      return capabilities?.supportsControl(control) ?? false;
+    });
+  }
+
   // ==================== CONFIGURATION SECTIONS BUILDERS ====================
 
   List<Widget> _buildDynamicAccordions(Set<String> types) {
@@ -581,9 +681,10 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
         .where((ext) => CompressionFormatRegistry.getCategory(ext) == 'Images')
         .toSet();
 
-    const qualityFormats = {'jpg', 'jpeg', 'webp', 'heic', 'gif'};
-
-    final hasQualityFormat = imageExtensions.any(qualityFormats.contains);
+    final hasQualityFormat = _categorySupportsControl(
+      'Images',
+      CompressionControl.quality,
+    );
 
     final hasJpeg = imageExtensions.any({'jpg', 'jpeg'}.contains);
 
@@ -595,8 +696,10 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
     final hasIco = imageExtensions.contains('ico');
     final hasTiff =
         imageExtensions.contains('tif') || imageExtensions.contains('tiff');
-
-    final canResize = imageExtensions.any((ext) => ext != 'ico');
+    final canResize = _categorySupportsControl(
+      'Images',
+      CompressionControl.maxDimensions,
+    );
 
     final widgets = <Widget>[];
 
@@ -617,7 +720,10 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
           100,
           '${imageQuality.toInt()}%',
           (val) {
-            setState(() => imageQuality = val);
+            setState(() {
+              imageQuality = val;
+              _markCustom();
+            });
           },
         ),
       );
@@ -641,7 +747,10 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
           ['Original', '75%', '50%'],
           (val) {
             if (val != null) {
-              setState(() => imageResize = val);
+              setState(() {
+                imageResize = val;
+                _markCustom();
+              });
             }
           },
         ),
@@ -651,7 +760,10 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
     if (hasJpeg) {
       widgets.add(
         _toggleRow('Preserve JPEG EXIF', imagePreserveMetadata, (val) {
-          setState(() => imagePreserveMetadata = val);
+          setState(() {
+            imagePreserveMetadata = val;
+            _markCustom();
+          });
         }),
       );
     }
@@ -738,29 +850,45 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
   }
 
   List<Widget> _buildVideoConfig() {
-    return [
-      _dropdownRow(
-        'Maximum Resolution',
-        videoResolution,
-        ['Original', '1080p', '720p', '480p'],
-        (val) {
-          if (val != null) {
-            setState(() => videoResolution = val);
-          }
-        },
-      ),
+    final widgets = <Widget>[];
 
-      _sliderRow(
-        'Video Quality',
-        videoQuality,
-        1,
-        51,
-        'CRF ${videoQuality.toInt()}',
-        (val) {
-          setState(() => videoQuality = val);
-        },
-      ),
+    if (_categorySupportsControl('Videos', CompressionControl.maxDimensions)) {
+      widgets.add(
+        _dropdownRow(
+          'Maximum Resolution',
+          videoResolution,
+          ['Original', '1080p', '720p', '480p'],
+          (val) {
+            if (val != null) {
+              setState(() {
+                videoResolution = val;
+                _markCustom();
+              });
+            }
+          },
+        ),
+      );
+    }
 
+    if (_categorySupportsControl('Videos', CompressionControl.quality)) {
+      widgets.add(
+        _sliderRow(
+          'Video Quality',
+          videoQuality,
+          1,
+          51,
+          'CRF ${videoQuality.toInt()}',
+          (val) {
+            setState(() {
+              videoQuality = val;
+              _markCustom();
+            });
+          },
+        ),
+      );
+    }
+
+    widgets.add(
       _videoInfo(
         'Lower CRF means higher quality and larger files. '
         'Resolution is a maximum limit, so smaller videos are never enlarged. '
@@ -769,20 +897,26 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
         'automatically. Compatible embedded subtitles and MKV attachments '
         'are retained.',
       ),
-    ];
+    );
+
+    return widgets;
   }
 
   List<Widget> _buildAudioConfig() {
-    final extensions = _activeOperations
-        .map((op) => op.originalExtension.toLowerCase().trim())
-        .where((ext) => CompressionFormatRegistry.getCategory(ext) == 'Audio')
-        .toSet();
+    final hasLossyAudio = _categorySupportsControl(
+      'Audio',
+      CompressionControl.bitrate,
+    );
 
-    const lossyFormats = {'mp3', 'm4a', 'ogg'};
+    final hasFlac = _categorySupportsControl(
+      'Audio',
+      CompressionControl.compressionLevel,
+    );
 
-    final hasLossyAudio = extensions.any(lossyFormats.contains);
-    final hasFlac = extensions.contains('flac');
-    final hasWav = extensions.contains('wav');
+    final hasWav = _categorySupportsControl(
+      'Audio',
+      CompressionControl.encodingMode,
+    );
 
     final widgets = <Widget>[];
 
@@ -794,7 +928,10 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
           ['320 kbps', '256 kbps', '192 kbps', '128 kbps', '96 kbps'],
           (val) {
             if (val != null) {
-              setState(() => audioBitrate = val);
+              setState(() {
+                audioBitrate = val;
+                _markCustom();
+              });
             }
           },
         ),
@@ -815,7 +952,10 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
           ['0', '5', '8', '12'],
           (val) {
             if (val != null) {
-              setState(() => audioFlacCompressionLevel = val);
+              setState(() {
+                audioFlacCompressionLevel = val;
+                _markCustom();
+              });
             }
           },
         ),
@@ -833,7 +973,10 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
       widgets.add(
         _dropdownRow('WAV Encoding', audioWavEncoding, ['PCM', 'ADPCM'], (val) {
           if (val != null) {
-            setState(() => audioWavEncoding = val);
+            setState(() {
+              audioWavEncoding = val;
+              _markCustom();
+            });
           }
         }),
       );
@@ -854,7 +997,10 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
         ['Keep', '48kHz', '44.1kHz'],
         (val) {
           if (val != null) {
-            setState(() => audioSampleRate = val);
+            setState(() {
+              audioSampleRate = val;
+              _markCustom();
+            });
           }
         },
       ),
@@ -867,7 +1013,10 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
         ['Keep', 'Stereo', 'Mono'],
         (val) {
           if (val != null) {
-            setState(() => audioChannels = val);
+            setState(() {
+              audioChannels = val;
+              _markCustom();
+            });
           }
         },
       ),
