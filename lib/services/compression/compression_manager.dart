@@ -34,10 +34,6 @@ class CompressionManager {
     required String audioChannels,
     required String audioFlacCompressionLevel,
     required String audioWavEncoding,
-    // PDF settings
-    required double pdfImageQuality,
-    required String pdfDownscaleDpi,
-    required bool pdfRemoveMetadata,
   }) async {
     File? sourceFile;
     File? generatedOutput;
@@ -142,16 +138,16 @@ class CompressionManager {
           );
           break;
 
-case 'Videos':
-  compressedFile = await VideoCompressors.compressVideo(
-    inputPath: filePath,
-    outputPath: outputPath,
-    extension: cleanExt,
-    crf: videoQuality.toInt(),
-    resolution: videoResolution,
-    onProgress: onProgress,
-  );
-  break;
+        case 'Videos':
+          compressedFile = await VideoCompressors.compressVideo(
+            inputPath: filePath,
+            outputPath: outputPath,
+            extension: cleanExt,
+            crf: videoQuality.toInt(),
+            resolution: videoResolution,
+            onProgress: onProgress,
+          );
+          break;
 
         case 'Audio':
           compressedFile = await AudioCompressors.compressAudio(
@@ -171,10 +167,6 @@ case 'Videos':
           compressedFile = await DocumentCompressors.compressDocumentFormat(
             filePath: filePath,
             outputPath: outputPath,
-            extension: cleanExt,
-            rasterQuality: pdfImageQuality.toInt(),
-            downscaleDpi: pdfDownscaleDpi,
-            stripMetadata: pdfRemoveMetadata,
             onProgress: onProgress,
           );
           break;

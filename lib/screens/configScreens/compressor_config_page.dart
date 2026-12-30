@@ -43,11 +43,6 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
   String audioFlacCompressionLevel = '5';
   String audioWavEncoding = 'PCM';
 
-  // --- PDF SETTINGS ---
-  double pdfImageQuality = 60;
-  String pdfDownscaleDpi = 'Off';
-  bool pdfRemoveMetadata = true;
-
   @override
   void initState() {
     super.initState();
@@ -128,11 +123,6 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
       audioChannels: audioChannels,
       audioFlacCompressionLevel: audioFlacCompressionLevel,
       audioWavEncoding: audioWavEncoding,
-
-      // PDF settings
-      pdfImageQuality: pdfImageQuality,
-      pdfDownscaleDpi: pdfDownscaleDpi,
-      pdfRemoveMetadata: pdfRemoveMetadata,
     );
 
     // Store the full outcome on the queued operation.
@@ -211,27 +201,49 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
     );
   }
 
+  Widget _pdfInfo(String message) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 8, bottom: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            Icons.info_outline,
+            size: 16,
+            color: Theme.of(context).colorScheme.secondary,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(height: 1.4),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   // Automatically aligns internal adjustments when macro global profile shifts
   void _applyProfilePresets(String profile) {
     switch (profile) {
       case 'Maximum Quality':
         imageQuality = 92;
         videoQuality = 18; // High quality CRF
-        pdfImageQuality = 85;
         audioBitrate = '320 kbps';
         audioSampleRate = 'Keep';
         break;
       case 'Balanced':
         imageQuality = 75;
         videoQuality = 23; // Balanced CRF
-        pdfImageQuality = 60;
         audioBitrate = '192 kbps';
         audioSampleRate = 'Keep';
         break;
       case 'Maximum Compression':
         imageQuality = 50;
         videoQuality = 28; // Highly compressed CRF
-        pdfImageQuality = 40;
         audioBitrate = '96 kbps';
         audioSampleRate = 'Keep';
         break;
@@ -866,30 +878,16 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
 
   List<Widget> _buildPdfConfig() {
     return [
-      _sliderRow(
-        'Raster Image Quality',
-        pdfImageQuality,
-        1,
-        100,
-        '${pdfImageQuality.toInt()}%',
-        (val) {
-          setState(() => pdfImageQuality = val);
-        },
+      _pdfInfo(
+        'PDF compression uses structural optimization. '
+        'Selectable text, page count, forms, bookmarks, annotations, '
+        'links and attachments are checked after compression. '
+        'Pages are never rasterized or downscaled. Metadata is preserved. '
+        'Digitally signed PDFs are not supported because rewriting '
+        'a signed document invalidates its signatures.',
       ),
-      _dropdownRow(
-        'Downscale Resolution',
-        pdfDownscaleDpi,
-        ['Off', '300 DPI', '150 DPI', '72 DPI'],
-        (val) {
-          if (val != null) setState(() => pdfDownscaleDpi = val);
-        },
-      ),
-      _toggleRow('Strip Document Metadata', pdfRemoveMetadata, (val) {
-        setState(() => pdfRemoveMetadata = val);
-      }),
     ];
   }
-
   // ==================== REUSABLE INNER UI PATTERNS ====================
 
   Widget _sliderRow(
