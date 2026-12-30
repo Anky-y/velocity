@@ -14,6 +14,10 @@ class FilePickerPage extends StatefulWidget {
   final bool allowMultiple;
   final List<String>? allowedExtensions;
 
+  /// Formats accepted by this service. Used for the on-screen hint and
+  /// post-selection validation without changing Android's native picker mode.
+  final List<String>? supportedExtensions;
+
   const FilePickerPage({
     super.key,
     this.title = 'CONVERTER',
@@ -22,6 +26,7 @@ class FilePickerPage extends StatefulWidget {
     this.allowAnyFile = false,
     this.allowMultiple = true,
     this.allowedExtensions,
+    this.supportedExtensions,
   });
 
   @override
@@ -29,8 +34,107 @@ class FilePickerPage extends StatefulWidget {
 }
 
 class _FilePickerPageState extends State<FilePickerPage> {
-  // 1. ADD STATE VARIABLE
   bool _isLoading = false;
+
+  List<String> get _displaySupportedExtensions {
+    final source = widget.supportedExtensions ?? widget.allowedExtensions ?? [];
+    return source
+        .map(FormatRegistry.normalizeExtension)
+        .where((extension) => extension.isNotEmpty)
+        .toSet()
+        .toList()
+      ..sort();
+  }
+
+  Widget _buildSupportedFormatsPanel(BuildContext context) {
+    final extensions = _displaySupportedExtensions;
+    if (extensions.isEmpty) return const SizedBox.shrink();
+
+    final grouped = <String, List<String>>{};
+    for (final extension in extensions) {
+      final category = extension == 'pdf'
+          ? 'PDF'
+          : FormatRegistry.extensionToCategory[extension] ?? 'Other';
+      grouped.putIfAbsent(category, () => []).add(extension.toUpperCase());
+    }
+
+    final summary = grouped.keys.join(' · ');
+    final colors = Theme.of(context).colorScheme;
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.55)),
+      ),
+      child: Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          tilePadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+          childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          leading: Icon(
+            Icons.info_outline_rounded,
+            size: 19,
+            color: colors.primary,
+          ),
+          title: const Text(
+            'Supported formats',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          ),
+          subtitle: Text(
+            '${extensions.length} formats · $summary',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          children: [
+            for (final entry in grouped.entries) ...[
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 8, bottom: 6),
+                  child: Text(
+                    entry.key,
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: colors.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: entry.value.map((extension) {
+                    return Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colors.surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(7),
+                      ),
+                      child: Text(
+                        extension,
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 
   void _setLoading(bool value) {
     if (mounted) {
@@ -67,6 +171,8 @@ class _FilePickerPageState extends State<FilePickerPage> {
                     style: Theme.of(context).textTheme.bodyLarge,
                   ),
                 ),
+                if (_displaySupportedExtensions.isNotEmpty)
+                  _buildSupportedFormatsPanel(context),
                 Expanded(
                   child: RepaintBoundary(
                     child: GestureDetector(
@@ -104,18 +210,22 @@ class _FilePickerPageState extends State<FilePickerPage> {
 
                           if (pickedFiles != null && pickedFiles.isNotEmpty) {
                             final operations = <FileOperationItem>[];
-                            for (final file in pickedFiles) {
-                              final extension = (file.extension ?? "")
-                                  .toLowerCase();
+                            final unsupportedFiles = <String>[];
+                            final supportedSet = _displaySupportedExtensions.toSet();
 
-                              if (!widget.allowAnyFile) {
-                                final supportedTargets =
-                                    FormatRegistry.getAvailableTargets(
-                                      extension,
-                                    );
-                                if (supportedTargets.isEmpty) {
-                                  continue;
-                                }
+                            for (final file in pickedFiles) {
+                              final extension = FormatRegistry.normalizeExtension(
+                                file.extension ?? '',
+                              );
+
+                              final bool isSupported = supportedSet.isNotEmpty
+                                  ? supportedSet.contains(extension)
+                                  : widget.allowAnyFile ||
+                                      FormatRegistry.getAvailableTargets(extension).isNotEmpty;
+
+                              if (!isSupported) {
+                                unsupportedFiles.add(file.name);
+                                continue;
                               }
 
                               operations.add(
@@ -128,13 +238,34 @@ class _FilePickerPageState extends State<FilePickerPage> {
                               );
                             }
 
+                            if (unsupportedFiles.isNotEmpty && context.mounted) {
+                              final names = unsupportedFiles.take(2).join(', ');
+                              final more = unsupportedFiles.length > 2
+                                  ? ' and ${unsupportedFiles.length - 2} more'
+                                  : '';
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    'Skipped ${unsupportedFiles.length} unsupported file(s): $names$more.',
+                                  ),
+                                  behavior: SnackBarBehavior.floating,
+                                ),
+                              );
+                            }
+
                             if (operations.isEmpty) {
                               if (context.mounted) {
+                                final supported = _displaySupportedExtensions
+                                    .map((extension) => extension.toUpperCase())
+                                    .join(', ');
                                 ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
+                                  SnackBar(
                                     content: Text(
-                                      'No supported files were selected.',
+                                      supported.isEmpty
+                                          ? 'No supported files were selected.'
+                                          : 'No supported files selected. Supported: $supported',
                                     ),
+                                    behavior: SnackBarBehavior.floating,
                                   ),
                                 );
                               }

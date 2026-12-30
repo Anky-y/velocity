@@ -150,6 +150,31 @@ class FormatRegistry {
     'vtt': 'document',
   };
 
+  /// Formats that have an implemented compression pipeline.
+  /// Keep this list aligned with CompressionManager's explicit routing.
+  static const Map<String, List<String>> compressionFormatsByCategory = {
+    'image': ['png', 'jpg', 'jpeg', 'webp', 'heic', 'bmp', 'gif', 'ico', 'tiff', 'tif'],
+    'video': ['mp4', 'mov', 'webm', 'avi', 'mkv'],
+    'audio': ['mp3', 'wav', 'm4a', 'flac', 'ogg'],
+    'pdf': ['pdf'],
+  };
+
+  static const List<String> compressionSupportedExtensions = [
+    'png', 'jpg', 'jpeg', 'webp', 'heic', 'bmp', 'gif', 'ico', 'tiff', 'tif',
+    'mp4', 'mov', 'webm', 'avi', 'mkv',
+    'mp3', 'wav', 'm4a', 'flac', 'ogg',
+    'pdf',
+  ];
+
+  static List<String> get conversionSupportedExtensions =>
+      conversionRules.keys.toList(growable: false);
+
+  static String normalizeExtension(String extension) =>
+      extension.toLowerCase().replaceAll('.', '').trim();
+
+  static bool isCompressionSupported(String extension) =>
+      compressionSupportedExtensions.contains(normalizeExtension(extension));
+
   static bool isSupported(String extension) {
     return FormatRegistry.conversionRules.containsKey(
       extension.toLowerCase().trim(),

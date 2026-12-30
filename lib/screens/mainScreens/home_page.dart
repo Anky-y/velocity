@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:velocity/data/operation_type_data.dart';
+import 'package:velocity/data/format_registry.dart';
 import 'package:velocity/models/file_operation_model.dart';
 import 'package:velocity/screens/mainScreens/settings_page.dart';
 import 'package:velocity/screens/configScreens/compressor_config_page.dart';
@@ -102,6 +103,8 @@ class HomePage extends StatelessWidget {
                         title: 'Compressor',
                         subtitle: 'Select files to compress',
                         allowAnyFile: true,
+                        supportedExtensions:
+                            FormatRegistry.compressionSupportedExtensions,
                         onFilesPicked: (operations) =>
                             CompressorConfigPage(operations: operations),
                       );
@@ -110,9 +113,12 @@ class HomePage extends StatelessWidget {
                       destination = const PdfTookKitOptions();
                     } else {
                       // Fallback for other items (like Converter)
-                      destination = const FilePickerPage(allowAnyFile: true,
-                      allowMultiple: true,
-);
+                      destination = FilePickerPage(
+                        allowAnyFile: true,
+                        allowMultiple: true,
+                        supportedExtensions:
+                            FormatRegistry.conversionSupportedExtensions,
+                      );
                     }
 
                     // 2. Push the determined page onto the navigation stack
