@@ -385,8 +385,9 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
                                       ),
                                     ],
                                     onChanged: (value) {
-                                      if (value == null || value == 'Custom')
+                                      if (value == null || value == 'Custom') {
                                         return;
+                                      }
 
                                       setState(() {
                                         compressionProfile = value;

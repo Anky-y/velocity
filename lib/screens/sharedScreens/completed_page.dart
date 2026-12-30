@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:velocity/data/conversion_format_registry.dart';
+import 'package:velocity/models/compression_outcome.dart';
 import 'package:velocity/models/operation_failure.dart';
 import 'package:velocity/services/recent_file_service.dart';
 import 'package:velocity/models/file_operation_model.dart';
@@ -116,29 +117,74 @@ class ConversionCompletedPage extends StatelessWidget {
   }
 
   Widget _buildSuccessfulFileRow(BuildContext context, FileOperationItem item) {
-    final newSize = _formatFileSize(item.file.size);
+    final outcome = item.compressionOutcome;
 
-    final sizeDisplay = item.originalSize != null
-        ? "${_formatFileSize(item.originalSize!)} → $newSize"
-        : newSize;
+    final originalSize = outcome?.originalSizeBytes ?? item.originalSize;
+    final outputSize = outcome?.outputSizeBytes ?? item.file.size;
 
-    final subtitle = item.isCompression
-        ? "${item.originalExtension.toUpperCase()} · $sizeDisplay"
-        : "${item.originalExtension.toUpperCase()} → "
-              "${item.selectedTargetExtension?.toUpperCase()} · $sizeDisplay";
+    String subtitle;
+    String? resultLabel;
+    Color resultColor = const Color(0xFF64FFDA);
+
+    if (item.isCompression && outcome != null) {
+      switch (outcome.status) {
+        case CompressionOutcomeStatus.compressed:
+          subtitle =
+              '${item.originalExtension.toUpperCase()} · '
+              '${_formatFileSize(originalSize ?? 0)} → '
+              '${_formatFileSize(outputSize)}';
+
+          resultLabel =
+              '${outcome.reductionPercent.toStringAsFixed(1)}% smaller';
+          break;
+
+        case CompressionOutcomeStatus.noSavings:
+          subtitle =
+              '${item.originalExtension.toUpperCase()} · '
+              '${_formatFileSize(outcome.originalSizeBytes)}';
+
+          resultLabel = 'Original retained · No size reduction';
+          resultColor = Colors.orangeAccent;
+          break;
+
+        case CompressionOutcomeStatus.failed:
+          subtitle =
+              '${item.originalExtension.toUpperCase()} · Compression failed';
+
+          resultLabel = 'Not completed';
+          resultColor = Colors.redAccent;
+          break;
+      }
+    } else {
+      subtitle = item.isCompression
+          ? '${item.originalExtension.toUpperCase()} · '
+                '${_formatFileSize(item.file.size)}'
+          : '${item.originalExtension.toUpperCase()} → '
+                '${item.selectedTargetExtension?.toUpperCase()} · '
+                '${_formatFileSize(item.file.size)}';
+    }
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            item.isCompression
-                ? Icons.compress
-                : Icons.insert_drive_file_outlined,
-            color: Colors.grey[400],
-            size: 24,
+          Container(
+            height: 42,
+            width: 42,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.05),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(
+              item.isCompression
+                  ? Icons.compress_rounded
+                  : Icons.insert_drive_file_outlined,
+              color: Colors.white70,
+              size: 22,
+            ),
           ),
-          const SizedBox(width: 14),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -149,15 +195,26 @@ class ConversionCompletedPage extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: Colors.white,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-                const SizedBox(height: 3),
+                const SizedBox(height: 4),
                 Text(
                   subtitle,
-                  style: TextStyle(color: Colors.grey[500], fontSize: 12),
+                  style: const TextStyle(color: Colors.white54, fontSize: 11),
                 ),
+                if (resultLabel != null) ...[
+                  const SizedBox(height: 5),
+                  Text(
+                    resultLabel,
+                    style: TextStyle(
+                      color: resultColor,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -171,13 +228,13 @@ class ConversionCompletedPage extends StatelessWidget {
               if (result.type != ResultType.done && context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text("Could not open file: ${result.message}"),
+                    content: Text('Could not open file: ${result.message}'),
                   ),
                 );
               }
             },
             child: const Text(
-              "Open",
+              'Open',
               style: TextStyle(
                 color: Color(0xFF64FFDA),
                 fontWeight: FontWeight.bold,
@@ -285,6 +342,27 @@ class ConversionCompletedPage extends StatelessWidget {
     );
   }
 
+  Widget _buildCompressionStat(String label, String value) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          value,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          label,
+          style: const TextStyle(color: Colors.white54, fontSize: 10),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final successfulOperations = operations
@@ -340,6 +418,36 @@ class ConversionCompletedPage extends StatelessWidget {
     final successCount = successfulOperations.length;
     final failedCount = failedOperations.length;
 
+    final compressionResults = successfulOperations
+        .where(
+          (operation) =>
+              operation.isCompression && operation.compressionOutcome != null,
+        )
+        .map((operation) => operation.compressionOutcome!)
+        .toList();
+
+    final totalBytesSaved = compressionResults.fold<int>(
+      0,
+      (total, outcome) => total + outcome.bytesSaved,
+    );
+
+    final totalOriginalBytes = compressionResults.fold<int>(
+      0,
+      (total, outcome) => total + outcome.originalSizeBytes,
+    );
+
+    final totalReductionPercent = totalOriginalBytes > 0
+        ? (totalBytesSaved / totalOriginalBytes) * 100
+        : 0.0;
+
+    final noSavingsCount = compressionResults
+        .where(
+          (outcome) => outcome.status == CompressionOutcomeStatus.noSavings,
+        )
+        .length;
+
+    final hasCompressionResults = compressionResults.isNotEmpty;
+
     final resultColor = failedCount == 0
         ? const Color(0xFF64FFDA)
         : successCount == 0
@@ -353,8 +461,8 @@ class ConversionCompletedPage extends StatelessWidget {
         : Icons.warning_amber_rounded;
 
     final summaryText = failedCount == 0
-        ? "$successCount files processed successfully"
-        : "$successCount successful · $failedCount failed";
+        ? '$successCount files processed successfully'
+        : '$successCount successful · $failedCount failed';
     return Scaffold(
       backgroundColor: const Color(0xFF121315),
       body: SafeArea(
@@ -436,7 +544,88 @@ class ConversionCompletedPage extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 36),
-
+                      if (hasCompressionResults) ...[
+                        Container(
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF1E2024),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: Colors.white10),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'COMPRESSION SUMMARY',
+                                style: TextStyle(
+                                  color: Colors.white54,
+                                  fontSize: 10,
+                                  letterSpacing: 1.2,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          _formatFileSize(totalBytesSaved),
+                                          style: const TextStyle(
+                                            color: Color(0xFF64FFDA),
+                                            fontSize: 25,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 3),
+                                        const Text(
+                                          'Total space saved',
+                                          style: TextStyle(
+                                            color: Colors.white54,
+                                            fontSize: 11,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Text(
+                                    '${totalReductionPercent.toStringAsFixed(1)}%',
+                                    style: const TextStyle(
+                                      color: Color(0xFF64FFDA),
+                                      fontSize: 21,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 14),
+                              const Divider(color: Colors.white12, height: 1),
+                              const SizedBox(height: 12),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: _buildCompressionStat(
+                                      'Compressed',
+                                      '${compressionResults.length - noSavingsCount}',
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: _buildCompressionStat(
+                                      'Original retained',
+                                      '$noSavingsCount',
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 24),
+                      ],
                       // --- DUAL MAIN ACTION BUTTONS ---
                       if (successfulOperations.isNotEmpty) ...[
                         ElevatedButton.icon(
