@@ -1,8 +1,10 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/widgets.dart';
+
 import 'package:velocity/data/conversion_format_registry.dart';
+import 'package:velocity/models/compression_outcome.dart';
 import 'package:velocity/models/operation_failure.dart';
+
 class OperationType {
   final String name;
   final String description;
@@ -19,40 +21,48 @@ enum ConversionStatus { pending, processing, done, failed }
 
 class FileOperationItem {
   final String id;
-  PlatformFile file; // The actual file picked
-  final String originalExtension; // e.g., 'png'
-  String? selectedTargetExtension; // e.g., 'pdf' (null if compressing)
+
+  PlatformFile file;
+
+  final String originalExtension;
+
+  String? selectedTargetExtension;
+
   final int? originalSize;
-  // 🚀 New: Explicitly track if this item is in a compression pipeline
+
   bool isCompression;
+
   ConversionStatus status;
+
   double progress;
+
   OperationFailure? failure;
+
+  // Compression-specific result information.
+  // Remains null for ordinary conversions.
+  CompressionOutcome? compressionOutcome;
 
   FileOperationItem({
     required this.id,
     required this.file,
     required this.originalExtension,
     this.selectedTargetExtension,
-    this.isCompression =
-        false, // Defaults to false so your old conversion views don't break!
+    this.isCompression = false,
     this.status = ConversionStatus.pending,
     this.progress = 0.0,
-    
     this.originalSize,
-    this.failure
+    this.failure,
+    this.compressionOutcome,
   });
 
-  // 🚀 FIX: A file is ready if it's a compression task, OR if a conversion target is selected!
   bool get isReady => isCompression || selectedTargetExtension != null;
 
-  // Dynamically lookup what this specific file can be converted into
   List<String> get availableTargetExtensions {
-    if (isCompression) return [originalExtension]; // Compression targets itself
+    if (isCompression) return [originalExtension];
+
     return FormatRegistry.conversionRules[originalExtension] ?? [];
   }
 
-  // Helper to check if a universal format is supported by this file
   bool supportsFormat(String format) {
     return availableTargetExtensions.contains(format);
   }
@@ -62,11 +72,13 @@ class FileOperationItem {
     PlatformFile? file,
     String? originalExtension,
     String? selectedTargetExtension,
-    bool? isCompression, // Added to copyWith matrix
+    bool? isCompression,
     ConversionStatus? status,
     double? progress,
     OperationFailure? failure,
+    CompressionOutcome? compressionOutcome,
     bool clearFailure = false,
+    bool clearCompressionOutcome = false,
   }) {
     return FileOperationItem(
       id: id ?? this.id,
@@ -78,6 +90,9 @@ class FileOperationItem {
       status: status ?? this.status,
       progress: progress ?? this.progress,
       failure: clearFailure ? null : failure ?? this.failure,
+      compressionOutcome: clearCompressionOutcome
+          ? null
+          : compressionOutcome ?? this.compressionOutcome,
       originalSize: originalSize,
     );
   }

@@ -124,6 +124,20 @@ class MainActivity : FlutterActivity() {
 
     decodeHeicFileToPng(path, result)
 }
+"getImageDimensions" -> {
+    val path = call.argument<String>("path")
+
+    if (path.isNullOrBlank()) {
+        result.error(
+            "INVALID_ARGS",
+            "Image path is missing.",
+            null
+        )
+        return@setMethodCallHandler
+    }
+
+    readImageDimensions(path, result)
+}
 else -> result.notImplemented()
             }
         }
@@ -285,6 +299,82 @@ private fun shareFile(uriString: String) {
         Intent.createChooser(intent, "Share File")
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     )
+}
+
+private fun readImageDimensions(
+    path: String,
+    result: MethodChannel.Result
+) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+        result.error(
+            "UNSUPPORTED_ANDROID_VERSION",
+            "HEIC requires Android 9 or newer.",
+            null
+        )
+        return
+    }
+
+    val inputFile = File(path)
+
+    if (!inputFile.exists()) {
+        result.error(
+            "SOURCE_MISSING",
+            "Image file does not exist.",
+            null
+        )
+        return
+    }
+
+    Thread {
+        try {
+            var sourceWidth = 0
+            var sourceHeight = 0
+
+            // Decode to a tiny output bitmap. The dimensions are captured
+            // from ImageInfo before the bitmap is produced.
+            val bitmap = ImageDecoder.decodeBitmap(
+                ImageDecoder.createSource(inputFile)
+            ) { decoder, info, _ ->
+
+                sourceWidth = info.size.width
+                sourceHeight = info.size.height
+
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                decoder.setTargetSize(1, 1)
+            }
+
+            bitmap.recycle()
+
+            if (sourceWidth <= 0 || sourceHeight <= 0) {
+                throw IllegalStateException(
+                    "Image dimensions are invalid."
+                )
+            }
+
+            runOnUiThread {
+                result.success(
+                    mapOf(
+                        "width" to sourceWidth,
+                        "height" to sourceHeight
+                    )
+                )
+            }
+        } catch (e: Exception) {
+            Log.e(
+                "VelocityImage",
+                "Could not read image dimensions.",
+                e
+            )
+
+            runOnUiThread {
+                result.error(
+                    "DIMENSION_READ_FAILED",
+                    e.message ?: "Unable to read image dimensions.",
+                    null
+                )
+            }
+        }
+    }.start()
 }
 private fun decodeHeicFileToPng(
     path: String,

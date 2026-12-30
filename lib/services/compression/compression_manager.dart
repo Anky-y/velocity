@@ -1,110 +1,336 @@
 import 'dart:io';
-import 'package:flutter/widgets.dart';
+
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
 import 'package:velocity/data/compression_format_registry.dart';
-import 'package:velocity/data/conversion_format_registry.dart';
+import 'package:velocity/models/compression_outcome.dart';
+import 'package:velocity/models/operation_failure.dart';
+
 import 'image_compressors.dart';
 import 'video_compressors.dart';
 import 'audio_compressors.dart';
 import 'document_compressors.dart';
-import 'package:path_provider/path_provider.dart';
 
 class CompressionManager {
-  static Future<File> execute({
+  static Future<CompressionOutcome> execute({
     required String filePath,
     required String extension,
     required void Function(double) onProgress,
-    // Image UI Configuration States
+
+    // Image settings
     required double imageQuality,
     required String imageResize,
     required bool imagePreserveMetadata,
-    // Video UI Configuration States
+
+    // Video settings
     required double videoQuality,
     required String videoResolution,
     required String videoFrameRate,
     required String videoAudioQuality,
-    // Audio UI Configuration States
+
+    // Audio settings
     required String audioBitrate,
     required String audioSampleRate,
     required String audioChannels,
-    // Document UI Configuration States
+
+    // PDF settings
     required double pdfImageQuality,
     required String pdfDownscaleDpi,
     required bool pdfRemoveMetadata,
   }) async {
-    final cleanExt = extension.toLowerCase().replaceFirst('.', '').trim();
+    File? sourceFile;
+    File? generatedOutput;
+    Directory? workspace;
 
-    final category = CompressionFormatRegistry.getCategory(cleanExt);
+    int sourceSizeBytes = 0;
 
-    if (category == null) {
-      throw UnsupportedError(
-        'Compression is not supported for .$cleanExt files.',
+    try {
+      final cleanExt = extension.toLowerCase().replaceFirst('.', '').trim();
+
+      final category = CompressionFormatRegistry.getCategory(cleanExt);
+
+      // --------------------------------------------------
+      // 1. VALIDATE FORMAT
+      // --------------------------------------------------
+
+      if (category == null) {
+        return CompressionOutcome.failed(
+          originalSizeBytes: 0,
+          failure: OperationFailure(
+            category: OperationFailureCategory.compatibility,
+            code: 'unsupported_format',
+            message: 'Compression is not supported for .$cleanExt files.',
+            technicalDetails:
+                'No compression registry category was found for .$cleanExt.',
+          ),
+        );
+      }
+
+      // --------------------------------------------------
+      // 2. VALIDATE SOURCE
+      // --------------------------------------------------
+
+      final source = File(filePath);
+      sourceFile = source;
+
+      if (!await source.exists()) {
+        return CompressionOutcome.failed(
+          originalSizeBytes: 0,
+          failure: const OperationFailure(
+            category: OperationFailureCategory.source,
+            code: 'source_missing',
+            message: "Couldn't find the original file.",
+          ),
+        );
+      }
+
+      sourceSizeBytes = await source.length();
+
+      if (sourceSizeBytes <= 0) {
+        return CompressionOutcome.failed(
+          originalSizeBytes: sourceSizeBytes,
+          failure: const OperationFailure(
+            category: OperationFailureCategory.source,
+            code: 'source_empty',
+            message: 'This file is empty and cannot be compressed.',
+          ),
+        );
+      }
+
+      onProgress(0.05);
+
+      // --------------------------------------------------
+      // 3. CREATE UNIQUE WORKSPACE
+      // --------------------------------------------------
+
+      final tempRoot = await getTemporaryDirectory();
+
+      workspace = await tempRoot.createTemp('velocity_compression_');
+
+      final originalName = p.basenameWithoutExtension(filePath);
+
+      final safeName = originalName.isEmpty ? 'compressed' : originalName;
+
+      final outputPath = p.join(
+        workspace.path,
+        '${safeName}_compressed.$cleanExt',
+      );
+
+      debugPrint('--- Velocity Compression Pipeline ---');
+      debugPrint('Source: $filePath');
+      debugPrint('Output: $outputPath');
+      debugPrint('Category: $category');
+      debugPrint('Original size: $sourceSizeBytes bytes');
+
+      // --------------------------------------------------
+      // 4. ROUTE TO FORMAT-SPECIFIC COMPRESSOR
+      // --------------------------------------------------
+
+      late final File compressedFile;
+
+      switch (category) {
+        case 'Images':
+          compressedFile = await ImageCompressors.compressImageFormat(
+            filePath: filePath,
+            outputPath: outputPath,
+            extension: cleanExt,
+            quality: imageQuality.toInt(),
+            resizeStrategy: imageResize,
+            preserveMetadata: imagePreserveMetadata,
+            onProgress: onProgress,
+          );
+          break;
+
+        case 'Videos':
+          compressedFile = await VideoCompressors.compressVideo(
+            inputPath: filePath,
+            outputPath: outputPath,
+            extension: cleanExt,
+            crf: videoQuality.toInt(),
+            resolution: videoResolution,
+            frameRate: videoFrameRate,
+            audioBitrate: videoAudioQuality,
+            onProgress: onProgress,
+          );
+          break;
+
+        case 'Audio':
+          compressedFile = await AudioCompressors.compressAudio(
+            inputPath: filePath,
+            outputPath: outputPath,
+            bitrate: audioBitrate,
+            sampleRate: audioSampleRate,
+            channels: audioChannels,
+            onProgress: onProgress,
+          );
+          break;
+
+        case 'Documents':
+          compressedFile = await DocumentCompressors.compressDocumentFormat(
+            filePath: filePath,
+            outputPath: outputPath,
+            extension: cleanExt,
+            rasterQuality: pdfImageQuality.toInt(),
+            downscaleDpi: pdfDownscaleDpi,
+            stripMetadata: pdfRemoveMetadata,
+            onProgress: onProgress,
+          );
+          break;
+
+        default:
+          throw OperationFailureException(
+            OperationFailure(
+              category: OperationFailureCategory.compatibility,
+              code: 'unsupported_category',
+              message: 'This file category is not supported.',
+              technicalDetails: 'Category: $category',
+            ),
+          );
+      }
+
+      generatedOutput = compressedFile;
+
+      // --------------------------------------------------
+      // 5. VALIDATE BASIC OUTPUT
+      // --------------------------------------------------
+
+      if (_samePath(compressedFile, source)) {
+        throw OperationFailureException(
+          const OperationFailure(
+            category: OperationFailureCategory.output,
+            code: 'source_overwrite_prevented',
+            message: 'The compressor returned the original file.',
+            technicalDetails:
+                'An output must never overwrite or alias the source file.',
+          ),
+        );
+      }
+
+      if (!await compressedFile.exists()) {
+        throw OperationFailureException(
+          const OperationFailure(
+            category: OperationFailureCategory.output,
+            code: 'output_missing',
+            message: 'The compressor did not produce an output file.',
+          ),
+        );
+      }
+
+      final outputSizeBytes = await compressedFile.length();
+
+      if (outputSizeBytes <= 0) {
+        throw OperationFailureException(
+          const OperationFailure(
+            category: OperationFailureCategory.output,
+            code: 'output_empty',
+            message: 'The compressor produced an empty file.',
+          ),
+        );
+      }
+
+      debugPrint('Output size: $outputSizeBytes bytes');
+
+      // --------------------------------------------------
+      // 6. COMPARE ORIGINAL AND OUTPUT SIZES
+      // --------------------------------------------------
+
+      if (outputSizeBytes >= sourceSizeBytes) {
+        debugPrint('No savings. Keeping original file instead.');
+
+        // Delete the larger/equal temporary output.
+        await _deleteGeneratedOutput(compressedFile, source);
+
+        // Remove the now-unused workspace.
+        await _deleteWorkspace(workspace);
+
+        workspace = null;
+        generatedOutput = null;
+
+        return CompressionOutcome.noSavings(
+          originalFile: source,
+          originalSizeBytes: sourceSizeBytes,
+        );
+      }
+
+      // --------------------------------------------------
+      // 7. RETURN A REAL COMPRESSION RESULT
+      // --------------------------------------------------
+
+      final outcome = CompressionOutcome.compressed(
+        outputFile: compressedFile,
+        originalSizeBytes: sourceSizeBytes,
+        outputSizeBytes: outputSizeBytes,
+      );
+
+      debugPrint('Compression successful.');
+      debugPrint('Bytes saved: ${outcome.bytesSaved}');
+      debugPrint('Reduction: ${outcome.reductionPercent.toStringAsFixed(2)}%');
+
+      // Do not delete the workspace here.
+      // Its compressed output is needed by the results screen.
+
+      onProgress(1.0);
+
+      return outcome;
+    } catch (error, stackTrace) {
+      debugPrint('Compression failed: $error');
+      debugPrint('$stackTrace');
+
+      // Never delete the original. Only clean up generated output.
+      await _deleteGeneratedOutput(generatedOutput, sourceFile);
+
+      await _deleteWorkspace(workspace);
+
+      final failure = error is OperationFailureException
+          ? error.failure
+          : OperationFailure.fromException(error);
+
+      return CompressionOutcome.failed(
+        originalSizeBytes: sourceSizeBytes,
+        failure: failure,
       );
     }
+  }
 
-    // 1. Establish the target output cache path preserving the original extension identity
-    final tempDir = await getTemporaryDirectory();
-    final originalName = p.basenameWithoutExtension(filePath);
-    final outputPath = p.join(
-      tempDir.path,
-      "${originalName}_compressed.$cleanExt",
-    );
+  // --------------------------------------------------
+  // HELPERS
+  // --------------------------------------------------
 
-    debugPrint("--- Compression Master Core Pipeline ---");
-    debugPrint("Source File Path: $filePath");
-    debugPrint("Target Output Path: $outputPath");
-    debugPrint("Identified Format Category: $category");
+  static bool _samePath(File first, File second) {
+    final firstPath = p.normalize(first.absolute.path);
+    final secondPath = p.normalize(second.absolute.path);
 
-    // 2. Route Documents (PDF, docx, etc.)
-    switch (category) {
-      case 'Images':
-        return ImageCompressors.compressImageFormat(
-          filePath: filePath,
-          outputPath: outputPath,
-          extension: cleanExt,
-          quality: imageQuality.toInt(),
-          onProgress: onProgress,
-          resizeStrategy: imageResize,
-          preserveMetadata: imagePreserveMetadata,
-        );
+    return firstPath == secondPath;
+  }
 
-      case 'Videos':
-        return VideoCompressors.compressVideo(
-          inputPath: filePath,
-          outputPath: outputPath,
-          extension: cleanExt,
-          crf: videoQuality.toInt(),
-          resolution: videoResolution,
-          frameRate: videoFrameRate,
-          audioBitrate: videoAudioQuality,
-          onProgress: onProgress,
-        );
+  static Future<void> _deleteGeneratedOutput(File? output, File? source) async {
+    if (output == null) return;
 
-      case 'Audio':
-        return AudioCompressors.compressAudio(
-          inputPath: filePath,
-          outputPath: outputPath,
-          bitrate: audioBitrate,
-          sampleRate: audioSampleRate,
-          channels: audioChannels,
-          onProgress: onProgress,
-        );
+    // Never accidentally delete the original.
+    if (source != null && _samePath(output, source)) {
+      return;
+    }
 
-      case 'Documents':
-        return DocumentCompressors.compressDocumentFormat(
-          filePath: filePath,
-          outputPath: outputPath,
-          extension: cleanExt,
-          rasterQuality: pdfImageQuality.toInt(),
-          downscaleDpi: pdfDownscaleDpi,
-          stripMetadata: pdfRemoveMetadata,
-          onProgress: onProgress,
-        );
+    try {
+      if (await output.exists()) {
+        await output.delete();
+      }
+    } catch (error) {
+      debugPrint('Temporary output cleanup failed: $error');
+    }
+  }
 
-      default:
-        throw UnsupportedError(
-          'Compression is not supported for .$cleanExt files.',
-        );
+  static Future<void> _deleteWorkspace(Directory? workspace) async {
+    if (workspace == null) return;
+
+    try {
+      if (await workspace.exists()) {
+        await workspace.delete(recursive: true);
+      }
+    } catch (error) {
+      debugPrint('Compression workspace cleanup failed: $error');
     }
   }
 }

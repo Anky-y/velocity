@@ -1,10 +1,18 @@
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:image/image.dart' as img;
 
+import 'package:velocity/models/operation_failure.dart';
+
 class ImageCompressors {
+  static const MethodChannel _nativeImageChannel = MethodChannel(
+    'velocity/media_store',
+  );
+
   static Future<File> compressImageFormat({
     required String filePath,
     required String outputPath,
@@ -14,93 +22,147 @@ class ImageCompressors {
     required bool preserveMetadata,
     required void Function(double) onProgress,
   }) async {
-    final cleanExt = extension.toLowerCase().replaceAll('.', '').trim();
+    final ext = extension.toLowerCase().replaceFirst('.', '').trim();
 
-    final sourceFile = File(filePath);
-
-    if (!await sourceFile.exists()) {
-      throw Exception('Source image does not exist.');
+    if (!{
+      'jpg',
+      'jpeg',
+      'png',
+      'webp',
+      'heic',
+      'gif',
+      'bmp',
+      'ico',
+      'tif',
+      'tiff',
+    }.contains(ext)) {
+      throw UnsupportedError('Unsupported image format: .$ext');
     }
 
-    final sourceBytes = await sourceFile.readAsBytes();
+    final source = File(filePath);
 
-    onProgress(0.1);
+    if (!await source.exists()) {
+      throw const OperationFailureException(
+        OperationFailure(
+          category: OperationFailureCategory.source,
+          code: 'image_source_missing',
+          message: "Couldn't find the original image.",
+        ),
+      );
+    }
 
-    // HEIC is decoded by the native Android image pipeline.
-    final isHeic = cleanExt == 'heic';
+    final sourceBytes = await source.readAsBytes();
 
-    img.Image? decoded;
+    if (sourceBytes.isEmpty) {
+      throw const OperationFailureException(
+        OperationFailure(
+          category: OperationFailureCategory.source,
+          code: 'image_source_empty',
+          message: 'The image file is empty.',
+        ),
+      );
+    }
 
-    if (!isHeic) {
-      decoded = img.decodeImage(sourceBytes);
+    onProgress(0.05);
 
-      if (decoded == null) {
-        throw Exception('Unable to decode the source image.');
-      }
+    final factor = _getResizeFactor(resizeStrategy);
+
+    // HEIC requires native decoding to read its actual dimensions.
+    if (ext == 'heic') {
+      return _compressHeic(
+        filePath: filePath,
+        outputPath: outputPath,
+        quality: quality,
+        resizeFactor: factor,
+        onProgress: onProgress,
+      );
+    }
+
+    final sourceImage = _decodeImage(sourceBytes, ext);
+
+    if (sourceImage == null) {
+      throw OperationFailureException(
+        OperationFailure(
+          category: OperationFailureCategory.source,
+          code: 'image_decode_failed',
+          message: "Couldn't read this .$ext image.",
+        ),
+      );
     }
 
     onProgress(0.2);
 
-    // Determine target dimensions without changing aspect ratio.
-    int? targetWidth;
-    int? targetHeight;
-
-    if (decoded != null) {
-      final factor = _getResizeFactor(resizeStrategy);
-
-      if (factor < 1.0) {
-        targetWidth = math.max(1, (decoded.width * factor).round());
-
-        targetHeight = math.max(1, (decoded.height * factor).round());
-
-        decoded = img.copyResize(
-          decoded,
-          width: targetWidth,
-          height: targetHeight,
-          interpolation: img.Interpolation.average,
-        );
-      } else {
-        targetWidth = decoded.width;
-        targetHeight = decoded.height;
-      }
+    // The installed image package has no animated WebP encoder.
+    // Retain the original bytes instead of flattening the animation.
+    if (ext == 'webp' && sourceImage.numFrames > 1) {
+      return _copyOriginalToOutput(
+        sourceBytes: sourceBytes,
+        outputPath: outputPath,
+        extension: ext,
+        expectedImage: sourceImage,
+        onProgress: onProgress,
+      );
     }
 
-    onProgress(0.4);
+    // BMP and TIFF have no useful quality-based compression in our
+    // selected encoder. Don't re-encode them unless the user resizes.
+    if ((ext == 'bmp' || ext == 'tif' || ext == 'tiff') && factor >= 1.0) {
+      return _copyOriginalToOutput(
+        sourceBytes: sourceBytes,
+        outputPath: outputPath,
+        extension: ext,
+        expectedImage: sourceImage,
+        onProgress: onProgress,
+      );
+    }
 
-    switch (cleanExt) {
+    onProgress(0.3);
+
+    switch (ext) {
       case 'jpg':
       case 'jpeg':
-      case 'png':
       case 'webp':
-      case 'heic':
         return _compressNativeFormat(
           filePath: filePath,
           outputPath: outputPath,
-          extension: cleanExt,
+          extension: ext,
           quality: quality,
-          width: targetWidth,
-          height: targetHeight,
-          preserveMetadata: preserveMetadata,
+          sourceWidth: sourceImage.width,
+          sourceHeight: sourceImage.height,
+          resizeFactor: factor,
+          preserveMetadata: preserveMetadata && (ext == 'jpg' || ext == 'jpeg'),
+          onProgress: onProgress,
+        );
+
+      case 'png':
+        return _compressPng(
+          image: _resizeAllFrames(sourceImage, factor),
+          outputPath: outputPath,
           onProgress: onProgress,
         );
 
       case 'gif':
+        final rgbaImage = _convertFramesToRgba(sourceImage);
+
         return _compressGif(
-          image: decoded!,
+          image: _resizeAllFrames(rgbaImage, factor),
+          quality: quality,
           outputPath: outputPath,
           onProgress: onProgress,
         );
 
       case 'bmp':
         return _compressBmp(
-          image: decoded!,
+          image: _resizeAllFrames(sourceImage, factor),
           outputPath: outputPath,
           onProgress: onProgress,
         );
 
       case 'ico':
+        // ICO dimensions are intentionally not resized.
+        // Every embedded icon size must remain available.
         return _compressIco(
-          image: decoded!,
+          image: sourceImage,
           outputPath: outputPath,
           onProgress: onProgress,
         );
@@ -108,17 +170,624 @@ class ImageCompressors {
       case 'tif':
       case 'tiff':
         return _compressTiff(
-          image: decoded!,
+          image: _resizeAllFrames(sourceImage, factor),
           outputPath: outputPath,
+          extension: ext,
           onProgress: onProgress,
         );
 
       default:
-        throw UnsupportedError(
-          'Image compression is not supported for .$cleanExt.',
-        );
+        throw UnsupportedError('Unsupported image format: .$ext');
     }
   }
+
+  // ============================================================
+  // NATIVE JPEG / WEBP
+  // ============================================================
+
+  static Future<File> _compressNativeFormat({
+    required String filePath,
+    required String outputPath,
+    required String extension,
+    required int quality,
+    required int sourceWidth,
+    required int sourceHeight,
+    required double resizeFactor,
+    required bool preserveMetadata,
+    required void Function(double) onProgress,
+  }) async {
+    final target = _scaledDimensions(sourceWidth, sourceHeight, resizeFactor);
+
+    final format = extension == 'webp'
+        ? CompressFormat.webp
+        : CompressFormat.jpeg;
+
+    onProgress(0.45);
+
+    try {
+      final result = await FlutterImageCompress.compressAndGetFile(
+        filePath,
+        outputPath,
+        quality: quality.clamp(1, 100).toInt(),
+        minWidth: target.width,
+        minHeight: target.height,
+        format: format,
+
+        // flutter_image_compress 2.4.0 documents keepExif for JPEG.
+        // Do not claim metadata preservation for WebP here.
+        keepExif:
+            preserveMetadata && (extension == 'jpg' || extension == 'jpeg'),
+      );
+
+      if (result == null) {
+        throw Exception('The native image encoder returned no output.');
+      }
+
+      final output = File(result.path);
+
+      await _validateOutput(
+        output: output,
+        extension: extension,
+        expectedWidth: target.width,
+        expectedHeight: target.height,
+      );
+
+      onProgress(1.0);
+
+      return output;
+    } catch (error) {
+      await _deleteFileIfExists(File(outputPath));
+
+      rethrow;
+    }
+  }
+
+  // ============================================================
+  // HEIC
+  // ============================================================
+
+  static Future<File> _compressHeic({
+    required String filePath,
+    required String outputPath,
+    required int quality,
+    required double resizeFactor,
+    required void Function(double) onProgress,
+  }) async {
+    final sourceDimensions = await _readHeicDimensions(filePath);
+
+    final target = _scaledDimensions(
+      sourceDimensions.width,
+      sourceDimensions.height,
+      resizeFactor,
+    );
+
+    onProgress(0.4);
+
+    try {
+      final result = await FlutterImageCompress.compressAndGetFile(
+        filePath,
+        outputPath,
+        quality: quality.clamp(1, 100).toInt(),
+        minWidth: target.width,
+        minHeight: target.height,
+        format: CompressFormat.heic,
+        keepExif: false,
+      );
+
+      if (result == null) {
+        throw Exception('The HEIC encoder returned no output.');
+      }
+
+      final output = File(result.path);
+
+      await _validateOutput(
+        output: output,
+        extension: 'heic',
+        expectedWidth: target.width,
+        expectedHeight: target.height,
+      );
+
+      onProgress(1.0);
+
+      return output;
+    } catch (error) {
+      await _deleteFileIfExists(File(outputPath));
+
+      if (error is OperationFailureException) {
+        rethrow;
+      }
+
+      throw OperationFailureException(
+        OperationFailure(
+          category: OperationFailureCategory.compatibility,
+          code: 'heic_encoder_unavailable',
+          message: 'This device could not create a HEIC image.',
+          technicalDetails: error.toString(),
+        ),
+      );
+    }
+  }
+
+  static Future<({int width, int height})> _readHeicDimensions(
+    String path,
+  ) async {
+    try {
+      final result = await _nativeImageChannel.invokeMapMethod<String, dynamic>(
+        'getImageDimensions',
+        {'path': path},
+      );
+
+      final width = result?['width'];
+      final height = result?['height'];
+
+      if (width is! int || height is! int || width <= 0 || height <= 0) {
+        throw Exception('Native HEIC dimensions were invalid.');
+      }
+
+      return (width: width, height: height);
+    } catch (error) {
+      throw OperationFailureException(
+        OperationFailure(
+          category: OperationFailureCategory.compatibility,
+          code: 'heic_dimension_read_failed',
+          message: 'This device could not read the HEIC image dimensions.',
+          technicalDetails: error.toString(),
+        ),
+      );
+    }
+  }
+
+  // ============================================================
+  // PNG
+  // ============================================================
+
+  static Future<File> _compressPng({
+    required img.Image image,
+    required String outputPath,
+    required void Function(double) onProgress,
+  }) async {
+    onProgress(0.55);
+
+    // PNG is lossless. Quality settings do not apply.
+    // Level 9 uses maximum zlib compression.
+    final bytes = img.encodePng(image, level: 9, singleFrame: false);
+
+    return _writeAndValidate(
+      bytes: bytes,
+      outputPath: outputPath,
+      extension: 'png',
+      expectedImage: image,
+      onProgress: onProgress,
+    );
+  }
+
+  // ============================================================
+  // GIF
+  // ============================================================
+
+  static Future<File> _compressGif({
+    required img.Image image,
+    required int quality,
+    required String outputPath,
+    required void Function(double) onProgress,
+  }) async {
+    onProgress(0.55);
+
+    final colorCount = _gifColorCount(quality);
+
+    final encoder = img.GifEncoder(numColors: colorCount, samplingFactor: 10);
+
+    final bytes = encoder.encode(image);
+
+    return _writeAndValidate(
+      bytes: bytes,
+      outputPath: outputPath,
+      extension: 'gif',
+      expectedImage: image,
+      onProgress: onProgress,
+    );
+  }
+
+  static int _gifColorCount(int quality) {
+    if (quality >= 90) return 256;
+    if (quality >= 75) return 192;
+    if (quality >= 50) return 128;
+    if (quality >= 25) return 64;
+    return 32;
+  }
+
+  // ============================================================
+  // BMP
+  // ============================================================
+
+  static Future<File> _compressBmp({
+    required img.Image image,
+    required String outputPath,
+    required void Function(double) onProgress,
+  }) async {
+    onProgress(0.55);
+
+    final bytes = img.encodeBmp(image);
+
+    return _writeAndValidate(
+      bytes: bytes,
+      outputPath: outputPath,
+      extension: 'bmp',
+      expectedImage: image,
+      onProgress: onProgress,
+    );
+  }
+
+  // ============================================================
+  // ICO
+  // ============================================================
+
+  static Future<File> _compressIco({
+    required img.Image image,
+    required String outputPath,
+    required void Function(double) onProgress,
+  }) async {
+    onProgress(0.55);
+
+    final bytes = img.encodeIco(image, singleFrame: false);
+
+    return _writeAndValidate(
+      bytes: bytes,
+      outputPath: outputPath,
+      extension: 'ico',
+      expectedImage: image,
+      onProgress: onProgress,
+    );
+  }
+
+  // ============================================================
+  // TIFF
+  // ============================================================
+
+  static Future<File> _compressTiff({
+    required img.Image image,
+    required String outputPath,
+    required String extension,
+    required void Function(double) onProgress,
+  }) async {
+    onProgress(0.55);
+
+    // The upgraded image package writes the frames as TIFF pages.
+    // Its TIFF encoder is still uncompressed, so resizing is the
+    // meaningful size-reduction operation here.
+    final bytes = img.encodeTiff(image, singleFrame: false);
+
+    return _writeAndValidate(
+      bytes: bytes,
+      outputPath: outputPath,
+      extension: extension,
+      expectedImage: image,
+      onProgress: onProgress,
+    );
+  }
+
+  // ============================================================
+  // FRAME RESIZING
+  // ============================================================
+
+  static img.Image _resizeAllFrames(img.Image source, double factor) {
+    if (factor >= 1.0) {
+      return source;
+    }
+
+    final sourceFrames = source.frames.isEmpty
+        ? <img.Image>[source]
+        : source.frames;
+
+    final resizedFrames = <img.Image>[];
+
+    for (final frame in sourceFrames) {
+      final width = math.max(1, (frame.width * factor).round()).toInt();
+
+      final height = math.max(1, (frame.height * factor).round()).toInt();
+
+      final resized =
+          img.copyResize(
+              frame,
+              width: width,
+              height: height,
+              interpolation: img.Interpolation.average,
+            )
+            ..frameDuration = frame.frameDuration
+            ..frameType = source.frameType
+            ..loopCount = source.loopCount;
+
+      resizedFrames.add(resized);
+    }
+
+    return _rebuildFrames(source, resizedFrames);
+  }
+
+  static img.Image _convertFramesToRgba(img.Image source) {
+    final sourceFrames = source.frames.isEmpty
+        ? <img.Image>[source]
+        : source.frames;
+
+    final convertedFrames = <img.Image>[];
+
+    for (final frame in sourceFrames) {
+      final converted = frame.convert(numChannels: 4, noAnimation: true)
+        ..frameDuration = frame.frameDuration
+        ..frameType = source.frameType
+        ..loopCount = source.loopCount;
+
+      convertedFrames.add(converted);
+    }
+
+    return _rebuildFrames(source, convertedFrames);
+  }
+
+  static img.Image _rebuildFrames(img.Image source, List<img.Image> frames) {
+    if (frames.isEmpty) {
+      throw Exception('No image frames were available.');
+    }
+
+    final output = frames.first
+      ..frameType = source.frameType
+      ..loopCount = source.loopCount
+      ..frameDuration = source.frameDuration
+      ..frameIndex = 0;
+
+    for (var i = 1; i < frames.length; i++) {
+      output.addFrame(frames[i]);
+    }
+
+    return output;
+  }
+
+  // ============================================================
+  // FORMAT DECODING
+  // ============================================================
+
+  static img.Image? _decodeImage(Uint8List bytes, String extension) {
+    switch (extension) {
+      case 'jpg':
+      case 'jpeg':
+        return img.decodeJpg(bytes);
+
+      case 'png':
+        return img.decodePng(bytes);
+
+      case 'webp':
+        return img.decodeWebP(bytes);
+
+      case 'gif':
+        return img.decodeGif(bytes);
+
+      case 'bmp':
+        return img.decodeBmp(bytes);
+
+      case 'ico':
+        return img.decodeIco(bytes);
+
+      case 'tif':
+      case 'tiff':
+        return img.decodeTiff(bytes);
+
+      default:
+        return null;
+    }
+  }
+
+  // ============================================================
+  // OUTPUT WRITING AND VALIDATION
+  // ============================================================
+
+  static Future<File> _writeAndValidate({
+    required List<int> bytes,
+    required String outputPath,
+    required String extension,
+    required img.Image expectedImage,
+    required void Function(double) onProgress,
+  }) async {
+    final output = File(outputPath);
+
+    try {
+      await output.writeAsBytes(bytes, flush: true);
+
+      await _validateOutput(
+        output: output,
+        extension: extension,
+        expectedImage: expectedImage,
+      );
+
+      onProgress(1.0);
+
+      return output;
+    } catch (error) {
+      await _deleteFileIfExists(output);
+      rethrow;
+    }
+  }
+
+  static Future<File> _copyOriginalToOutput({
+    required Uint8List sourceBytes,
+    required String outputPath,
+    required String extension,
+    required img.Image expectedImage,
+    required void Function(double) onProgress,
+  }) async {
+    final output = File(outputPath);
+
+    try {
+      await output.writeAsBytes(sourceBytes, flush: true);
+
+      await _validateOutput(
+        output: output,
+        extension: extension,
+        expectedImage: expectedImage,
+      );
+
+      onProgress(1.0);
+
+      // CompressionManager will compare the sizes and return noSavings.
+      return output;
+    } catch (error) {
+      await _deleteFileIfExists(output);
+      rethrow;
+    }
+  }
+
+  static Future<void> _validateOutput({
+    required File output,
+    required String extension,
+    img.Image? expectedImage,
+    int? expectedWidth,
+    int? expectedHeight,
+  }) async {
+    if (!await output.exists() || await output.length() == 0) {
+      throw Exception('The image encoder produced an empty file.');
+    }
+
+    final bytes = await output.readAsBytes();
+
+    if (extension == 'heic') {
+      if (!_hasHeicSignature(bytes)) {
+        throw Exception('The output is not a valid HEIC container.');
+      }
+
+      final dimensions = await _readHeicDimensions(output.path);
+
+      if (dimensions.width <= 0 || dimensions.height <= 0) {
+        throw Exception('The HEIC output could not be decoded.');
+      }
+
+      if (expectedWidth != null && expectedHeight != null) {
+        if (!_dimensionsMatch(
+          dimensions.width,
+          dimensions.height,
+          expectedWidth,
+          expectedHeight,
+          allowRotation: true,
+        )) {
+          throw Exception('The HEIC output dimensions are incorrect.');
+        }
+      }
+
+      return;
+    }
+
+    final decoded = _decodeImage(bytes, extension);
+
+    if (decoded == null || decoded.width <= 0 || decoded.height <= 0) {
+      throw Exception('The output could not be decoded as .$extension.');
+    }
+
+    if (expectedImage != null) {
+      if (decoded.numFrames != expectedImage.numFrames) {
+        throw Exception(
+          'The output did not preserve the original frame/page count.',
+        );
+      }
+
+      for (var i = 0; i < expectedImage.numFrames; i++) {
+        final originalFrame = expectedImage.frames[i];
+        final outputFrame = decoded.frames[i];
+
+        if (originalFrame.width != outputFrame.width ||
+            originalFrame.height != outputFrame.height) {
+          throw Exception('Image frame $i has unexpected dimensions.');
+        }
+      }
+
+      if (_hasTransparency(expectedImage) && !_hasTransparency(decoded)) {
+        throw Exception('The output did not preserve transparency.');
+      }
+
+      if (extension == 'gif' || extension == 'png') {
+        if (decoded.loopCount != expectedImage.loopCount) {
+          throw Exception(
+            'The output did not preserve the animation loop count.',
+          );
+        }
+
+        for (var i = 0; i < expectedImage.numFrames; i++) {
+          final originalDuration = expectedImage.frames[i].frameDuration;
+          final outputDuration = decoded.frames[i].frameDuration;
+
+          // GIF stores delays in centiseconds, so allow 10 ms rounding.
+          if ((originalDuration - outputDuration).abs() > 10) {
+            throw Exception('The output did not preserve frame timing.');
+          }
+        }
+      }
+    }
+
+    if (expectedWidth != null && expectedHeight != null) {
+      if (!_dimensionsMatch(
+        decoded.width,
+        decoded.height,
+        expectedWidth,
+        expectedHeight,
+        allowRotation: true,
+      )) {
+        throw Exception(
+          'The output dimensions do not match the requested size.',
+        );
+      }
+    }
+  }
+
+  static bool _dimensionsMatch(
+    int actualWidth,
+    int actualHeight,
+    int expectedWidth,
+    int expectedHeight, {
+    bool allowRotation = false,
+  }) {
+    bool close(int a, int b) => (a - b).abs() <= 2;
+
+    final normal =
+        close(actualWidth, expectedWidth) &&
+        close(actualHeight, expectedHeight);
+
+    if (!allowRotation) return normal;
+
+    final rotated =
+        close(actualWidth, expectedHeight) &&
+        close(actualHeight, expectedWidth);
+
+    return normal || rotated;
+  }
+
+  static bool _hasTransparency(img.Image image) {
+    for (final frame in image.frames) {
+      for (final pixel in frame) {
+        if (pixel.aNormalized < 1.0) {
+          return true;
+        }
+      }
+    }
+
+    return false;
+  }
+
+  static bool _hasHeicSignature(Uint8List bytes) {
+    if (bytes.length < 16) return false;
+
+    final ftyp = String.fromCharCodes(bytes.sublist(4, 8));
+
+    if (ftyp != 'ftyp') return false;
+
+    const acceptedBrands = {'heic', 'heix', 'hevc', 'hevx', 'mif1', 'msf1'};
+
+    final brands = <String>[String.fromCharCodes(bytes.sublist(8, 12))];
+
+    for (var offset = 16; offset + 4 <= bytes.length; offset += 4) {
+      brands.add(String.fromCharCodes(bytes.sublist(offset, offset + 4)));
+    }
+
+    return brands.any(acceptedBrands.contains);
+  }
+
+  // ============================================================
+  // RESIZE HELPERS
+  // ============================================================
 
   static double _getResizeFactor(String strategy) {
     switch (strategy) {
@@ -134,221 +803,24 @@ class ImageCompressors {
     }
   }
 
-  static Future<File> _compressNativeFormat({
-    required String filePath,
-    required String outputPath,
-    required String extension,
-    required int quality,
-    required int? width,
-    required int? height,
-    required bool preserveMetadata,
-    required void Function(double) onProgress,
-  }) async {
-    final CompressFormat format;
-
-    switch (extension) {
-      case 'jpg':
-      case 'jpeg':
-        format = CompressFormat.jpeg;
-        break;
-
-      case 'png':
-        format = CompressFormat.png;
-        break;
-
-      case 'webp':
-        format = CompressFormat.webp;
-        break;
-
-      case 'heic':
-        format = CompressFormat.heic;
-        break;
-
-      default:
-        throw UnsupportedError('Unsupported native image format.');
-    }
-
-    onProgress(0.5);
-
-    // The plugin uses native platform encoders.
-    // Keep EXIF only where the Android plugin supports it.
-    final keepExif =
-        preserveMetadata &&
-        (extension == 'jpg' || extension == 'jpeg' || extension == 'png');
-
-    final result = await FlutterImageCompress.compressAndGetFile(
-      filePath,
-      outputPath,
-      quality: quality.clamp(1, 100),
-      minWidth: width ?? 99999,
-      minHeight: height ?? 99999,
-      format: format,
-      keepExif: keepExif,
+  static ({int width, int height}) _scaledDimensions(
+    int width,
+    int height,
+    double factor,
+  ) {
+    return (
+      width: math.max(1, (width * factor).round()).toInt(),
+      height: math.max(1, (height * factor).round()).toInt(),
     );
-
-    if (result == null) {
-      throw Exception('Native compression failed for .$extension.');
-    }
-
-    final output = File(result.path);
-
-    if (!await output.exists() || await output.length() == 0) {
-      throw Exception('Native compressor produced an empty file.');
-    }
-
-    await _validateOutputFormat(output, extension);
-
-    onProgress(1.0);
-
-    return output;
   }
 
-  static Future<File> _compressGif({
-    required img.Image image,
-    required String outputPath,
-    required void Function(double) onProgress,
-  }) async {
-    onProgress(0.6);
-
-    final bytes = img.encodeGif(image, singleFrame: false, samplingFactor: 10);
-
-    return _writeAndValidate(bytes, outputPath, 'gif', onProgress);
-  }
-
-  static Future<File> _compressBmp({
-    required img.Image image,
-    required String outputPath,
-    required void Function(double) onProgress,
-  }) async {
-    onProgress(0.6);
-
-    final bytes = img.encodeBmp(image);
-
-    return _writeAndValidate(bytes, outputPath, 'bmp', onProgress);
-  }
-
-  static Future<File> _compressIco({
-    required img.Image image,
-    required String outputPath,
-    required void Function(double) onProgress,
-  }) async {
-    onProgress(0.6);
-
-    final bytes = img.encodeIco(image, singleFrame: false);
-
-    return _writeAndValidate(bytes, outputPath, 'ico', onProgress);
-  }
-
-  static Future<File> _compressTiff({
-    required img.Image image,
-    required String outputPath,
-    required void Function(double) onProgress,
-  }) async {
-    onProgress(0.6);
-
-    final bytes = img.encodeTiff(image, singleFrame: false);
-
-    final extension = outputPath.toLowerCase().endsWith('.tif')
-        ? 'tif'
-        : 'tiff';
-
-    return _writeAndValidate(bytes, outputPath, extension, onProgress);
-  }
-
-  static Future<File> _writeAndValidate(
-    List<int> bytes,
-    String outputPath,
-    String extension,
-    void Function(double) onProgress,
-  ) async {
-    final output = File(outputPath);
-
-    await output.writeAsBytes(bytes, flush: true);
-
-    await _validateOutputFormat(output, extension);
-
-    onProgress(1.0);
-
-    return output;
-  }
-
-  static Future<void> _validateOutputFormat(File file, String extension) async {
-    final bytes = await file
-        .openRead(0, 16)
-        .fold<List<int>>([], (previous, element) => previous..addAll(element));
-
-    bool valid = false;
-
-    switch (extension) {
-      case 'jpg':
-      case 'jpeg':
-        valid =
-            bytes.length >= 3 &&
-            bytes[0] == 0xFF &&
-            bytes[1] == 0xD8 &&
-            bytes[2] == 0xFF;
-        break;
-
-      case 'png':
-        valid =
-            bytes.length >= 8 &&
-            bytes[0] == 0x89 &&
-            bytes[1] == 0x50 &&
-            bytes[2] == 0x4E &&
-            bytes[3] == 0x47;
-        break;
-
-      case 'webp':
-        valid =
-            bytes.length >= 12 &&
-            String.fromCharCodes(bytes.sublist(0, 4)) == 'RIFF' &&
-            String.fromCharCodes(bytes.sublist(8, 12)) == 'WEBP';
-        break;
-
-      case 'gif':
-        valid =
-            bytes.length >= 6 &&
-            (String.fromCharCodes(bytes.sublist(0, 6)) == 'GIF87a' ||
-                String.fromCharCodes(bytes.sublist(0, 6)) == 'GIF89a');
-        break;
-
-      case 'bmp':
-        valid = bytes.length >= 2 && bytes[0] == 0x42 && bytes[1] == 0x4D;
-        break;
-
-      case 'ico':
-        valid =
-            bytes.length >= 4 &&
-            bytes[0] == 0 &&
-            bytes[1] == 0 &&
-            bytes[2] == 1 &&
-            bytes[3] == 0;
-        break;
-
-      case 'tif':
-      case 'tiff':
-        valid =
-            bytes.length >= 4 &&
-            ((bytes[0] == 0x49 &&
-                    bytes[1] == 0x49 &&
-                    bytes[2] == 0x2A &&
-                    bytes[3] == 0) ||
-                (bytes[0] == 0x4D &&
-                    bytes[1] == 0x4D &&
-                    bytes[2] == 0 &&
-                    bytes[3] == 0x2A));
-        break;
-
-      case 'heic':
-        valid =
-            bytes.length >= 12 &&
-            String.fromCharCodes(bytes.sublist(4, 8)) == 'ftyp';
-        break;
-    }
-
-    if (!valid) {
-      await file.delete();
-      throw Exception('Output validation failed. Expected .$extension data.');
+  static Future<void> _deleteFileIfExists(File file) async {
+    try {
+      if (await file.exists()) {
+        await file.delete();
+      }
+    } catch (_) {
+      // Cleanup must not hide the original compression failure.
     }
   }
 }

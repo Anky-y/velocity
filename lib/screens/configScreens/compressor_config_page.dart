@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:velocity/core/helper/util.dart';
 import 'package:velocity/data/compression_format_registry.dart';
 import 'package:velocity/data/conversion_format_registry.dart';
+import 'package:velocity/models/compression_outcome.dart';
 import 'package:velocity/models/file_operation_model.dart';
+import 'package:velocity/models/operation_failure.dart';
 import 'package:velocity/screens/sharedScreens/progress_page.dart';
 import 'package:velocity/screens/sharedScreens/completed_page.dart';
 import 'package:velocity/services/compression/compression_manager.dart';
@@ -91,42 +93,71 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
     void Function(double progress) onProgress,
   ) async {
     final inputPath = operation.file.path;
+
     if (inputPath == null) {
-      throw Exception('Source file path is missing.');
+      throw const OperationFailureException(
+        OperationFailure(
+          category: OperationFailureCategory.source,
+          code: 'source_path_missing',
+          message: "Couldn't access the selected file.",
+        ),
+      );
     }
 
-    final sourceFile = File(inputPath);
-    if (!await sourceFile.exists()) {
-      throw Exception('Source file not found on disk.');
-    }
+    // Clear any previous result before starting.
+    operation.compressionOutcome = null;
 
-    // 🚀 FIX: Instead of just copying the file here, invoke your CompressionManager
-    // and pass all your UI state configurations directly down the pipeline!
-    return await CompressionManager.execute(
+    final outcome = await CompressionManager.execute(
       filePath: inputPath,
       extension: operation.originalExtension,
       onProgress: onProgress,
 
-      // --- Image Settings ---
+      // Image settings
       imageQuality: imageQuality,
       imageResize: imageResize,
       imagePreserveMetadata: imagePreserveMetadata,
-      // --- Video Settings ---
+
+      // Video settings
       videoQuality: videoQuality,
       videoResolution: videoResolution,
       videoFrameRate: videoFrameRate,
       videoAudioQuality: videoAudioQuality,
 
-      // --- Audio Settings ---
+      // Audio settings
       audioBitrate: audioBitrate,
       audioSampleRate: audioSampleRate,
       audioChannels: audioChannels,
 
-      // --- Document / PDF Settings ---
+      // PDF settings
       pdfImageQuality: pdfImageQuality,
       pdfDownscaleDpi: pdfDownscaleDpi,
       pdfRemoveMetadata: pdfRemoveMetadata,
     );
+
+    // Store the full outcome on the queued operation.
+    operation.compressionOutcome = outcome;
+
+    // Convert a failed outcome into the exception format
+    // already understood by ConversionProgressPage.
+    if (outcome.status == CompressionOutcomeStatus.failed) {
+      throw OperationFailureException(outcome.failure!);
+    }
+
+    final outputFile = outcome.outputFile;
+
+    if (outputFile == null) {
+      throw const OperationFailureException(
+        OperationFailure(
+          category: OperationFailureCategory.output,
+          code: 'missing_compression_result',
+          message: 'No usable compression result was returned.',
+        ),
+      );
+    }
+
+    // For noSavings, this is the original file.
+    // For compressed, this is the smaller output file.
+    return outputFile;
   }
 
   // Automatically aligns internal adjustments when macro global profile shifts
@@ -486,21 +517,164 @@ class _CompressorConfigPageState extends State<CompressorConfigPage> {
   }
 
   List<Widget> _buildImageConfig() {
-    return [
-      _sliderRow('Quality', imageQuality, 1, 100, '${imageQuality.toInt()}%', (
-        val,
-      ) {
-        setState(() => imageQuality = val);
-      }),
-      _dropdownRow('Resize Strategy', imageResize, ['Original', '75%', '50%'], (
-        val,
-      ) {
-        if (val != null) setState(() => imageResize = val);
-      }),
-      _toggleRow('Preserve Image Metadata', imagePreserveMetadata, (val) {
-        setState(() => imagePreserveMetadata = val);
-      }),
-    ];
+    final imageExtensions = _activeOperations
+        .map((op) => op.originalExtension.toLowerCase().trim())
+        .where((ext) => CompressionFormatRegistry.getCategory(ext) == 'Images')
+        .toSet();
+
+    const qualityFormats = {'jpg', 'jpeg', 'webp', 'heic', 'gif'};
+
+    final hasQualityFormat = imageExtensions.any(qualityFormats.contains);
+
+    final hasJpeg = imageExtensions.any({'jpg', 'jpeg'}.contains);
+
+    final hasPng = imageExtensions.contains('png');
+    final hasWebp = imageExtensions.contains('webp');
+    final hasGif = imageExtensions.contains('gif');
+    final hasHeic = imageExtensions.contains('heic');
+    final hasBmp = imageExtensions.contains('bmp');
+    final hasIco = imageExtensions.contains('ico');
+    final hasTiff =
+        imageExtensions.contains('tif') || imageExtensions.contains('tiff');
+
+    final canResize = imageExtensions.any((ext) => ext != 'ico');
+
+    final widgets = <Widget>[];
+
+    if (hasQualityFormat) {
+      final applicableFormats = [
+        if (imageExtensions.contains('jpg') || imageExtensions.contains('jpeg'))
+          'JPEG',
+        if (hasWebp) 'WebP',
+        if (hasHeic) 'HEIC',
+        if (hasGif) 'GIF palette',
+      ].join(' / ');
+
+      widgets.add(
+        _sliderRow(
+          'Quality ($applicableFormats)',
+          imageQuality,
+          1,
+          100,
+          '${imageQuality.toInt()}%',
+          (val) {
+            setState(() => imageQuality = val);
+          },
+        ),
+      );
+    }
+
+    if (hasPng) {
+      widgets.add(
+        _imageInfo(
+          'PNG uses lossless re-encoding. The quality slider does not apply. '
+          'Transparency, ICC profiles and readable text metadata are retained; '
+          'EXIF preservation is not guaranteed.',
+        ),
+      );
+    }
+
+    if (canResize) {
+      widgets.add(
+        _dropdownRow(
+          'Resize Strategy',
+          imageResize,
+          ['Original', '75%', '50%'],
+          (val) {
+            if (val != null) {
+              setState(() => imageResize = val);
+            }
+          },
+        ),
+      );
+    }
+
+    if (hasJpeg) {
+      widgets.add(
+        _toggleRow('Preserve JPEG EXIF', imagePreserveMetadata, (val) {
+          setState(() => imagePreserveMetadata = val);
+        }),
+      );
+    }
+
+    if (hasGif) {
+      widgets.add(
+        _imageInfo(
+          'GIF quality controls palette colours. Animation timing, '
+          'loop count and transparency are preserved.',
+        ),
+      );
+    }
+
+    if (hasWebp) {
+      widgets.add(
+        _imageInfo(
+          'Static WebP images are compressed. Animated WebP is retained '
+          'unchanged because the current encoder cannot safely re-encode '
+          'its animation.',
+        ),
+      );
+    }
+
+    if (hasHeic) {
+      widgets.add(
+        _imageInfo(
+          'HEIC encoding requires Android 9+ and compatible device hardware. '
+          'Metadata is not preserved by the current native encoder.',
+        ),
+      );
+    }
+
+    if (hasBmp) {
+      widgets.add(
+        _imageInfo(
+          'BMP has limited compression options. Only resizing is offered.',
+        ),
+      );
+    }
+
+    if (hasIco) {
+      widgets.add(
+        _imageInfo(
+          'ICO keeps all original embedded icon sizes. Resizing is disabled.',
+        ),
+      );
+    }
+
+    if (hasTiff) {
+      widgets.add(
+        _imageInfo(
+          'TIFF pages are preserved. The current encoder is uncompressed, '
+          'so resizing is the only supported size-reduction operation.',
+        ),
+      );
+    }
+
+    return widgets;
+  }
+  Widget _imageInfo(String message) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 8, bottom: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            Icons.info_outline,
+            size: 16,
+            color: Theme.of(context).colorScheme.secondary,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(height: 1.4),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   List<Widget> _buildVideoConfig() {
